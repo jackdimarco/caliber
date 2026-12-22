@@ -1,0 +1,169 @@
+#insert-options button:before {
+  background:
+    radial-gradient(circle at 50% 13%, #fffbe9 0 1px, #1b202c 1.5px, transparent 2px),
+    conic-gradient(from -60deg, #fff0, #fff3 30deg, #fff0 68deg, #0001 174deg, #fff2 217deg, #fff0 290deg),
+    var(--texture);
+  mask: radial-gradient(transparent 48%, black 51%);
+  box-shadow:
+    inset 0 0 0 1px #ffffff56,
+    inset 0 0 3px #0005;
+}
+[data-key='white'],
+[data-key='whiteRotor'],
+[data-key='brightHead'],
+[data-key='plainTip'],
+[data-key='silver'],
+[data-key='rhodium'],
+[data-key='steel'],
+[data-metal='steel'] [data-key='matching'] {
+  --sample: var(--chip-steel);
+}
+[data-key='gilt'],
+[data-key='goldRotor'],
+[data-key='giltHead'],
+[data-key='gold'],
+[data-hands='gold'] [data-key='plainTip'],
+[data-key='yellow'],
+[data-key='sun'],
+[data-metal='yellow'] [data-key='matching'] {
+  --sample: var(--chip-yellow);
+}
+[data-key='copper'],
+[data-key='roseRotor'],
+[data-key='pink'],
+[data-hands='pink'] [data-key='plainTip'],
+[data-key='rose'],
+[data-key='blush'],
+[data-metal='rose'] [data-key='matching'] {
+  --sample: var(--chip-rose);
+}
+[data-key='titanium'],
+[data-metal='titanium'] [data-key='matching'] {
+  --sample: var(--chip-titanium);
+}
+[data-key='ruthenium'],
+[data-key='graphite'],
+[data-key='slateRotor'],
+[data-key='blackHead'],
+[data-key='carbon'],
+[data-metal='graphite'] [data-key='matching'] {
+  --sample: var(--chip-graphite);
+}
+[data-part='strap'] .samples button:before {
+  background-image: url('/grain.svg'), linear-gradient(140deg, #ffffff22, transparent 40%, #0003);
+  background-color: var(--hide);
+  background-blend-mode: soft-light, normal;
+}
+[data-metal='rose'] {
+  --metal-filter: sepia(0.58) hue-rotate(-29deg) saturate(1.5) brightness(0.91);
+}
+[data-metal='yellow'] {
+  --metal-filter: sepia(0.76) saturate(1.64) brightness(0.94);
+}
+[data-metal='bronze'] {
+  --metal-filter: sepia(0.82) hue-rotate(-13deg) saturate(1.9) brightness(0.77);
+}
+[data-metal='graphite'] {
+  --metal-filter: brightness(0.51) contrast(1.21);
+}
+[data-metal='titanium'] {
+  --metal-filter: sepia(0.12) brightness(0.82);
+}
+#shape-options span,
+#band-options [data-bracelet] span {
+  filter: var(--metal-filter, none);
+}
+[data-skin='espresso'],
+[data-key='espresso'] {
+  --hide: #4d2818;
+}
+[data-skin='black'],
+[data-key='black'] {
+  --hide: #242321;
+}
+[data-skin='saddle'],
+[data-key='saddle'] {
+  --hide: #af622a;
+}
+[data-skin='ocean'],
+[data-key='ocean'] {
+  --hide: #1a2d40;
+}
+[data-skin='pine'],
+[data-key='pine'] {
+  --hide: #414e35;
+}
+[data-skin='stone'],
+[data-key='stone'] {
+  --hide: #997f6a;
+}
+[data-skin='oxblood'],
+[data-key='oxblood'] {
+  --hide: #631f1d;
+}
+[data-hands='ink'] [data-key='plainTip'],
+[data-key='ink'] {
+  --sample: var(--chip-ink);
+}
+[data-key='blueHead'],
+[data-hands='blued'] [data-key='plainTip'],
+[data-key='iceTip'],
+[data-key='blued'] {
+  --sample: var(--chip-blued);
+}
+[data-skin='sienna'],
+[data-key='sienna'] {
+  --hide: #cc5722;
+}
+[data-skin='ash'],
+[data-key='ash'] {
+  --hide: #373737;
+}
+[data-key='orchid'] {
+  --hide: #9368a2;
+}
+[data-key='powder'] {
+  --hide: #869eb8;
+}
+[data-key='shellPink'] {
+  --hide: #dca69e;
+}
+[data-key='aubergine'] {
+  --hide: #512338;
+}
+[data-skin='chalk'],
+[data-key='chalk'] {
+  --hide: #e2dccf;
+}
+[data-key='bronze'],
+[data-metal='bronze'] [data-key='matching'] {
+  --sample: var(--chip-bronze);
+}
+[data-key='orangeTip'] {
+  --texture: linear-gradient(120deg, #ffa97b, #fe5407, #c43802);
+}
+[data-key='redTip'] {
+  --texture: linear-gradient(120deg, #f66b61, #bd1610, #930504);
+}
+[data-key='lemonTip'] {
+  --texture: linear-gradient(120deg, #fff8bf, #f3be2f, #e48c08);
+}
+#choices .samples:not(#insert-options, #strap-options) button:before,
+#hands-options span,
+#shape-options span,
+#band-options span {
+  background: var(--texture, url('./samples.webp') var(--sample) / var(--sheet) var(--sheet) no-repeat);
+}
+#hands-options span {
+  width: 31px;
+  height: 31px;
+}
+#band-options span {
+  width: 20px;
+  height: 27px;
+  transform: rotate(14deg);
+}
+#band-options button:not([data-bracelet]) span {
+  background-color: var(--hide);
+  background-blend-mode: soft-light;
+}

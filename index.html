@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#080807" />
+    <style>
+      html {
+        background: #060606;
+      }
+      body:not([data-loading]) > #loading {
+        display: none;
+      }
+      #loading {
+        position: fixed;
+        z-index: 5;
+        background: #060606;
+        color: #f5f3ef;
+        inset: 0;
+        display: grid;
+        place-items: center;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #loading img {
+          animation: breathe 1.3s ease-in-out infinite alternate;
+        }
+        @keyframes breathe {
+          from {
+            opacity: 0.38;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+      }
+    </style>
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/node_modules/@fontsource/cormorant-garamond/files/cormorant-garamond-latin-500-normal.woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="icon" href="/mark.svg" />
+    <title>Build a watch · Caliber</title>
+  </head>
+  <body data-stage="caliber" data-loading>
+    <div id="loading" role="status">
+      <img src="/mark.svg" alt="Loading Caliber" width="40" height="40" />
+      <div id="error" role="alert" hidden>
+        <p>The watch needs WebGL 2. Check that hardware acceleration is enabled.</p>
+        <button id="retry">Reload studio</button>
+      </div>
+    </div>
+    <div id="environment" aria-hidden="true"></div>
+    <header inert>
+      <div class="brand"><img src="/mark.svg" alt="" width="28" height="28" />Caliber</div>
+      <button id="menu" popovertarget="settings" aria-label="Studio options" title="Studio options">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 12h.1M12 12h.1M20 12h.1" stroke-width="3" />
+        </svg>
+      </button>
+      <div id="settings" popover>
+        <div id="background" role="group" aria-label="Studio lighting"></div>
+        <div class="view-actions">
+          <button id="flip">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v18M8 6 3 9v6l5 3ZM16 6l5 3v6l-5 3Z" />
+            </svg>
+            Flip watch
+          </button>
+          <button id="center">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 10a8.2 8.2 0 1 1 1.7 7M4 4v6h6" />
+            </svg>
+            Reset view
+          </button>
+        </div>
+        <div id="timer" hidden>
+          <span>Chronograph</span><button id="start">Start</button
+          ><button id="zero" aria-label="Reset chronograph">Reset</button>
+        </div>
+        <button id="sound" role="switch" aria-checked="false" hidden>Assembly sounds</button>
+        <button id="reset">Start over</button>
+        <div id="confirm" hidden>
+          <span>Replace this build?</span>
+          <button id="cancel">Cancel</button><button id="restart">Start over</button>
+        </div>
+      </div>
+    </header>
+    <main inert>
+      <section id="studio" aria-label="3D viewer">
+        <canvas
+          id="watch"
+          aria-busy="true"
+          tabindex="0"
+          aria-label="3D model. Drag or use arrow keys to rotate. Alt-drag sideways, twist two fingers or use the bracket keys to adjust the diagonal. Scroll or pinch to zoom. Double tap to inspect. Drag the crown up or press W to wind."
+        ></canvas>
+        <label class="explode" title="Slide to separate the parts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 11 10-5 10 5-10 5Z M2 14l10 5 10-5" /></svg>
+          <input id="explode" type="range" min="0" max="100" value="0" aria-label="Exploded view" />
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m2 6 10-5 10 5-10 5Z M2 12l10 5 10-5 M2 18l10 5 10-5" />
+          </svg>
+        </label>
+      </section>
+      <section id="designer" aria-label="Customize">
+        <div class="title">
+          <button id="stage" popovertarget="steps">
+            <span>Movement</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <div class="selection" aria-live="polite" aria-atomic="true">
+            <h1 id="name"></h1>
+            <span id="fit-context"></span>
+          </div>
+        </div>
+        <div id="steps" role="group" aria-label="Build steps" popover></div>
+        <div id="categories" role="group" aria-label="Component"></div>
+        <div id="fits" role="group" aria-label="Case width range" hidden></div>
+        <div id="choices"></div>
+        <nav aria-label="Assembly">
+          <button id="back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>Back
+          </button>
+          <div id="progress"></div>
+          <button id="next">
+            <span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+          </button>
+        </nav>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

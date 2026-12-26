@@ -27,7 +27,9 @@ import {
   reference,
   sequence,
   storageKey,
+  legacyKey,
 } from './design.ts'
+import { buildHash, fromHash } from './collection.ts'
 import type { Build, Design, Part, Stage, Step } from './design.ts'
 import { insertSample } from './inserts.ts'
 import positions from './samples.json'
@@ -131,6 +133,16 @@ const kinds: Record<Part, string> = {
 }
 
 function persist(design: Build) {
+  try {
+    const saved = localStorage.getItem(storageKey) ?? localStorage.getItem(legacyKey)
+    // A linked watch stays in its link while the browser holds another build.
+    if (saved !== null && fromHash(location.hash)) {
+      history.replaceState(null, '', buildHash(design))
+      return
+    }
+  } catch {
+    return
+  }
   if (location.hash.startsWith('#watch=')) history.replaceState(null, '', location.pathname + location.search)
   try {
     localStorage.setItem(storageKey, JSON.stringify(design))

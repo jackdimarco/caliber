@@ -1,8 +1,9 @@
-import { options, original, restore } from './design.ts'
-import type { Build, Part } from './design.ts'
+import { options, original, restore, sequence } from './design.ts'
+import type { Build, Part, Stage } from './design.ts'
 
 export function buildHash(design: Build) {
   const parts = new URLSearchParams({ watch: '1' })
+  if (design.stage !== 'complete') parts.set('stage', design.stage)
   for (const key of Object.keys(options) as Part[]) {
     if (
       design[key] !== original[key] ||
@@ -24,7 +25,9 @@ export function fromHash(hash: string) {
   if (logo !== '' && !/^[a-f0-9]{1024}$/.test(logo)) return
   const minute = parts.get('minute') ?? '0'
   if (!/^(?:[0-9]|[1-5][0-9])$/.test(minute)) return
-  const design = { ...original, stage: 'complete', signature, logo, bezelMinute: Number(minute) }
+  const stage = parts.get('stage') ?? 'complete'
+  if (!sequence.includes(stage as Stage)) return
+  const design = { ...original, stage, signature, logo, bezelMinute: Number(minute) }
   for (const key of Object.keys(options) as Part[]) {
     const value = parts.get(key)
     if (key === 'emblem' && (value === null || value === 'unsigned')) {

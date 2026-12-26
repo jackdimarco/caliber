@@ -397,6 +397,12 @@ const alloy =
   secondaryLight +
   `
 uniform float style;
+vec3 warmShade(vec3 paint,float value){
+  float warmth=smoothstep(.12,.34,paint.r-paint.b);
+  float peak=max(paint.r,max(paint.g,paint.b));
+  float depth=1.+warmth*(1.05*(1.-smoothstep(.12,.92,value))-.06*smoothstep(.82,1.2,value));
+  return peak*pow(max(paint,vec3(.001))/peak,vec3(depth));
+}
 void main(){
   vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.);
   vec3 V = normalize(eye);
@@ -405,7 +411,11 @@ void main(){
     N=normalize(N+.24*(p.x*normalize(right)+p.y*normalize(up)));
   }
 #endif
+#ifdef BLADE
+  vec3 R = normalize(reflect(-V,N)-vec3(eye.xy*.0165,0.));
+#else
   vec3 R = normalize(reflect(-V,N)-vec3(eye.xy*.0095,0.));
+#endif
   vec3 L = keyRay(normalize(vec3(-.45,.65,.65)));
   float lambert = dot(N,L)*.5+.5;
   float radius = length(p.xy);
@@ -646,8 +656,12 @@ void main(){
     float polish=1.-smoothstep(.018,.147,length(fwidth(p.xy)));
     float lap=noiseAt(p.xy*vec2(.128,.0026))+.45*noiseAt(p.xy*vec2(.294,.009));
     value+=stroke*(.102*feather-.058+.086*polish*lap);
-    float excess=max(0.,value-.64);
-    value=min(value,.64)+excess/(1.+2.32*excess);
+    vec3 near=normalize(dir-vec3(eye.xy*.021,0.));
+    float overhead=smoothstep(-.42,.58,near.y-.46*near.x);
+    float flag=band(near.y-.46*near.x,.045,.05,.052+aa);
+    value=value*(.7+.44*overhead)-.17*flag*(1.-.5*plane)+.1*overhead*glint;
+    float excess=max(0.,value-.78);
+    value=min(value,.78)+excess/(1.+1.7*excess);
     value+=stroke*(.056*polish*lap-.057*(1.-feather));
   }
 #endif
@@ -655,7 +669,10 @@ void main(){
   vec3 light=mix(vec3(.981,.995,1.006),vec3(1.041,1.,.967),.5+.5*R.x);
   float reflectedFloor=smoothstep(.06,.83,-R.z-.29*R.y);
   light*=mix(vec3(1.),bounce,reflectedFloor*(1.-.43*diffuse));
-  vec3 reflectance=mix(tint,vec3(1.),edge);
+#ifdef CASE_METAL
+  if(style==9.||style==0.)value=max(0.,value+.42*(smoothstep(.1,.86,value)-.03-value)*(1.-smoothstep(.9,1.3,value)));
+#endif
+  vec3 reflectance=mix(warmShade(tint,value),vec3(1.),edge);
   vec3 color=reflectance*value*light;
   color+=.181*max(0.,value-.93)+edge*.112;
   color+=bounce*reflectedFloor*.054*(1.-smoothstep(.19,.77,value));

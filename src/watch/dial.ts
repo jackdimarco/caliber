@@ -473,8 +473,8 @@ export function buildDial(
   const paleMetal = {
     ...accents,
     silver: [0.48, 0.54, 0.6],
-    gold: alloys.yellow.map((v) => v * 0.76),
-    pink: alloys.rose.map((v) => v * 0.76),
+    gold: alloys.yellow.map((v) => v * 0.83),
+    pink: alloys.rose.map((v) => v * 0.83),
   }
   const lettering = padPrint(chapter, 52, 0.009, 3072, (ctx) => {
     markings(ctx, brand, layout, rail, model, type, emblem, logo, form)

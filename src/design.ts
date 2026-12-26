@@ -597,17 +597,17 @@ export function restore(json: string | null): Build {
     if (!data || typeof data !== 'object' || !('dial' in data && 'metal' in data && 'strap' in data))
       return { ...original }
     const saved = { ...original, stage: 'complete', ...data } as Build
+    if (typeof saved.signature !== 'string' || saved.signature.length > 18) saved.signature = ''
+    if (!sequence.includes(saved.stage)) saved.stage = 'complete'
+    if (typeof saved.logo !== 'string' || (saved.logo !== '' && !/^[a-f0-9]{1024}$/.test(saved.logo)))
+      saved.logo = ''
+    if (!Number.isInteger(saved.bezelMinute) || saved.bezelMinute < 0 || saved.bezelMinute > 59)
+      saved.bezelMinute = 0
     if (!('emblem' in data) || data.emblem === 'unsigned') {
       saved.emblem = saved.signature || saved.logo ? 'bare' : 'house'
       if (saved.emblem === 'house' && saved.typeface === 'modern') saved.typeface = original.typeface
       if (saved.emblem === 'bare' && !('typeface' in data)) saved.typeface = 'modern'
     }
-    if (typeof saved.signature !== 'string' || saved.signature.length > 18 || !sequence.includes(saved.stage))
-      return { ...original }
-    if (typeof saved.logo !== 'string' || (saved.logo !== '' && !/^[a-f0-9]{1024}$/.test(saved.logo)))
-      return { ...original }
-    if (!Number.isInteger(saved.bezelMinute) || saved.bezelMinute < 0 || saved.bezelMinute > 59)
-      return { ...original }
     const result = {
       ...original,
       stage: saved.stage,
@@ -615,11 +615,14 @@ export function restore(json: string | null): Build {
       logo: saved.logo,
       bezelMinute: saved.bezelMinute,
     }
+    const unknown: Part[] = []
     for (const part of Object.keys(options) as Part[]) {
       const key = saved[part]
-      if (typeof key !== 'string' || !Object.hasOwn(options[part], key)) return { ...original }
-      Object.assign(result, { [part]: key })
+      if (typeof key === 'string' && Object.hasOwn(options[part], key)) Object.assign(result, { [part]: key })
+      else unknown.push(part)
     }
+    // Choosing the default also corrects parts that no longer suit it, such as dark hands on a dark dial.
+    for (const part of unknown) choose(result, part, original[part])
     fitSize(result)
     if (outline(result.shape) !== 'circle') {
       if (!compatible(result, 'bezel', result.bezel)) result.bezel = 'satin'

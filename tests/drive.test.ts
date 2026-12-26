@@ -72,7 +72,7 @@ void test('motion works reduce minute rotation twelvefold', () => {
   }
 })
 
-void test('existing three-finish builds open assembled and invalid extensions are rejected', () => {
+void test('existing three-finish builds open assembled and invalid extensions fall back to their defaults', () => {
   const legacy = { dial: 'forest', metal: 'rose', strap: 'pine' }
   assert.deepEqual(restore(JSON.stringify(legacy)), { ...original, ...legacy, stage: 'complete' })
   for (const invalid of [
@@ -86,6 +86,10 @@ void test('existing three-finish builds open assembled and invalid extensions ar
     { band: 'unknown' },
     { signature: 'x'.repeat(19) },
   ]) {
-    assert.deepEqual(restore(JSON.stringify({ ...legacy, ...invalid })), original)
+    assert.deepEqual(restore(JSON.stringify({ ...legacy, ...invalid })), {
+      ...original,
+      ...legacy,
+      stage: 'complete',
+    })
   }
 })

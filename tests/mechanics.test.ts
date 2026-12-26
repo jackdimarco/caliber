@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { motion, beatsPerSecond, escapeTeeth, pivot, secondsY, tau, train } from '../src/mechanics.ts'
-import { original, restore } from '../src/design.ts'
+import { compatible, options, original, restore } from '../src/design.ts'
+import type { Part } from '../src/design.ts'
 
 function close(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${String(actual)} vs ${String(expected)}`)
@@ -50,16 +51,31 @@ void test('pitch circles meet and tooth phases stay interlocked across a day', (
   assert.deepEqual(pivot.fourth, [0, secondsY])
 })
 
+void test('a retired option resets alone and leaves a build whose parts still suit each other', () => {
+  const build = {
+    ...original,
+    stage: 'complete' as const,
+    caliber: 'automatic' as const,
+    dial: 'salmon' as const,
+    metal: 'rose' as const,
+    handMetal: 'ink' as const,
+  }
+  for (const part of Object.keys(options) as Part[]) {
+    const restored = restore(JSON.stringify({ ...build, [part]: 'retired' }))
+    assert.equal(restored[part], original[part])
+    for (const other of Object.keys(options) as Part[]) {
+      assert.ok(compatible(restored, other, restored[other]), part + ' left ' + other)
+      if (other !== part && !(part === 'dial' && other === 'handMetal'))
+        assert.equal(restored[other], build[other])
+    }
+  }
+})
+
 void test('storage rejects malformed, unknown and inherited choices', () => {
-  for (const invalid of [
-    null,
-    '{',
-    'false',
-    '{"dial":"other"}',
-    '{"dial":"toString","metal":"rose","strap":"saddle"}',
-  ]) {
+  for (const invalid of [null, '{', 'false', '{"dial":"other"}']) {
     assert.deepEqual(restore(invalid), original)
   }
   const design = { ...original, metal: 'rose', strap: 'saddle' }
   assert.deepEqual(restore(JSON.stringify(design)), design)
+  assert.deepEqual(restore(JSON.stringify({ ...design, dial: 'toString' })), design)
 })

@@ -75,8 +75,13 @@ void test('watch links round-trip the parts and a signed dial without browser se
       assert.deepEqual(fromHash(buildHash(design)), restore(JSON.stringify(design)))
     }
   }
+  for (const stage of sequence) {
+    const design = { ...original, stage, dial: 'onyx' as const }
+    assert.deepEqual(fromHash(buildHash(design)), design)
+  }
   for (const raw of [
     '#',
+    '#watch=1&stage=toString',
     '&watch=2',
     '#watch=1&caliber=bad',
     '#watch=1&dial=constructor',

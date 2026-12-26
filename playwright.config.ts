@@ -12,6 +12,7 @@ const essential = [
   'the crown winds by drag',
   'persist on refresh, and reset',
   'an animated assembly seats every part',
+  'editing a linked watch',
   'a small phone can fit a petite watch',
   'tapping a lighting choice',
   'swiping the choices on a phone',

@@ -1914,6 +1914,34 @@ test('start over can be cancelled and leaves previous collection records alone',
   )
 })
 
+test('editing a linked watch leaves a saved build alone and keeps the edits in the link', async ({
+  page,
+}) => {
+  const saved = { ...original, stage: 'complete', dial: 'salmon', metal: 'rose' }
+  await page.addInitScript(
+    ({ key, build }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(build))
+    },
+    { key: storageKey, build: saved },
+  )
+  await page.goto('/#watch=1&dial=onyx&metal=graphite')
+  await ready(page)
+  await edit(page, 'dial')
+  await (await reveal(page, 'forest')).click()
+  expect(await stored(page)).toEqual(saved)
+  await page.reload()
+  await ready(page)
+  await edit(page, 'dial')
+  await expect(page.locator('[data-key=forest]')).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() => {
+    location.hash = ''
+  })
+  await edit(page, 'dial')
+  await expect(page.locator('[data-key=salmon]')).toHaveAttribute('aria-pressed', 'true')
+  await (await reveal(page, 'ivory')).click()
+  expect(await stored(page)).toEqual({ ...saved, dial: 'ivory' })
+})
+
 test('a new fitting can be interrupted by a scrub, a new part or navigation', async ({ page }) => {
   await page.goto('/#watch=1&shape=delta&band=facet&caliber=calendar')
   await ready(page)

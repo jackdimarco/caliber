@@ -13,7 +13,7 @@ import {
   TubeGeometry,
 } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
-import { offsets } from '../src/assembly.ts'
+import { offsets } from '../../src/assembly.ts'
 import {
   articulate,
   bracelet,
@@ -22,13 +22,13 @@ import {
   endLinkTop,
   hinge,
   endLink,
-} from '../src/watch/bracelet.ts'
-import { models } from '../scripts/catalog.ts'
-import { dimensions, frameWidth, isForm } from '../src/sizing.ts'
-import { isBracelet, options, original, type Design } from '../src/design.ts'
-import { buildLugs, radiusAt } from '../src/watch/case.ts'
-import { caseMaterials } from '../src/watch/surface.ts'
-import { buildStrap, moldedSeat, springTip } from '../src/watch/leather.ts'
+} from '../../src/watch/bracelet.ts'
+import { models } from '../../scripts/catalog.ts'
+import { dimensions, frameWidth, isForm } from '../../src/sizing.ts'
+import { isBracelet, options, original, type Design } from '../../src/design.ts'
+import { buildLugs, radiusAt } from '../../src/watch/case.ts'
+import { caseMaterials } from '../../src/watch/surface.ts'
+import { buildStrap, moldedSeat, springTip } from '../../src/watch/leather.ts'
 
 void test('the double tour leaves the rear crystal visible at the default flipped angle', () => {
   const band = new Group()

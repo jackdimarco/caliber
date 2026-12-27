@@ -3,7 +3,7 @@ import ts from 'typescript-eslint'
 import globals from 'globals'
 
 export default [
-  { ignores: ['dist/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['dist/**', 'test-results/**', 'playwright-report/**', '.wrangler/**'] },
   js.configs.recommended,
   { files: ['**/*.{js,mjs}'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
   ...ts.configs.strictTypeChecked.map((config) => ({ ...config, files: ['**/*.ts'] })),

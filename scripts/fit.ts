@@ -91,7 +91,7 @@ export function gauge(root: Group, selection?: ReadonlySet<string>, fitted?: Rea
     .filter(([id]) => !selection || selection.has(id))
     .map(([id, meshes]) => {
       const geometry = solid(meshes)
-      const tree = new MeshBVH(geometry)
+      const tree = new MeshBVH(geometry, { targetLeafSize: 3 })
       geometry.boundsTree = tree
       return { id, meshes, geometry, tree, bounds: tree.getBoundingBox(new Box3()) }
     })
@@ -101,7 +101,13 @@ export function gauge(root: Group, selection?: ReadonlySet<string>, fitted?: Rea
       for (const b of records.slice(i + 1)) {
         if (!a.bounds.intersectsBox(b.bounds)) continue
         const key = [a.id, b.id].sort().join(' / ')
-        if (!fitted?.has(key) && a.tree.intersectsGeometry(b.geometry, identity)) hits.push(key)
+        if (
+          !fitted?.has(key) &&
+          a.tree.bvhcast(b.tree, identity, {
+            intersectsTriangles: (left, right) => right.intersectsTriangle(left),
+          })
+        )
+          hits.push(key)
       }
     }
     return hits.sort()
@@ -129,6 +135,38 @@ function fingerprint(geometry: BufferGeometry) {
   return hash.update(geometry.getAttribute('position').array).digest('base64')
 }
 
+function squaredGap(a: Box3, b: Box3) {
+  const x = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x)
+  const y = Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y)
+  const z = Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z)
+  return x * x + y * y + z * z
+}
+
+function nearestGap(a: MeshBVH, b: MeshBVH): number {
+  if (a.geometry.index && b.geometry.index && a.geometry.index.count > b.geometry.index.count)
+    return nearestGap(b, a)
+  let best = Infinity
+  const other = b.getBoundingBox(new Box3())
+  const face = new Box3()
+  a.shapecast({
+    boundsTraverseOrder: (box) => squaredGap(box, other),
+    intersectsBounds: (_, __, score) => score === undefined || score < best * best,
+    intersectsTriangle: (left) => {
+      face.set(left.a, left.a).expandByPoint(left.b).expandByPoint(left.c)
+      if (squaredGap(face, other) >= best * best) return false
+      return b.shapecast({
+        boundsTraverseOrder: (box) => squaredGap(box, face),
+        intersectsBounds: (_, __, score) => score === undefined || score < best * best,
+        intersectsTriangle: (right) => {
+          best = Math.min(best, left.distanceToTriangle(right))
+          return best < 1e-6
+        },
+      })
+    },
+  })
+  return best
+}
+
 export function inspect(root: Group, model: Caliber = 'manual', cache = new Map<string, number>()) {
   const { parts, connections } = catalog(model)
   const result = scan(root)
@@ -149,9 +187,7 @@ export function inspect(root: Group, model: Caliber = 'manual', cache = new Map<
     const signature = [keys.get(a), keys.get(b)].join('.')
     let distance = overlap ? 0 : cache.get(signature)
     if (distance === undefined) {
-      distance =
-        first.tree.closestPointToGeometry(second.geometry, identity, undefined, undefined, 1e-6)?.distance ??
-        Infinity
+      distance = nearestGap(first.tree, second.tree)
       cache.set(signature, distance)
     }
     if (distance > limit) faults.push('Gap ' + key + ' ' + distance.toFixed(5))

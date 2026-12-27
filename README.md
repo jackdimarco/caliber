@@ -1,33 +1,51 @@
-# <img src="public/icon.svg" width="36" height="36" alt=""> Caliber
+<h1>
+  <img src="public/icon.svg" alt="Caliber" width="40" height="40" align="top" />
+  Caliber
+</h1>
 
-Caliber is a browser-based studio for building a mechanical watch. Choose a movement, fit the dial and hands, then add the case and strap. Drag to rotate the watch, zoom in to inspect a finish, or pull the assembly apart with the separation slider. Your current build stays in this browser.
+A 3D mechanical watch builder with 19 working movements and an exploded view.
 
-## Run locally
+[![CI](https://img.shields.io/github/actions/workflow/status/jackdimarco/caliber/verify.yml?branch=main&label=CI)](https://github.com/jackdimarco/caliber/actions/workflows/verify.yml) ![Three.js](https://img.shields.io/badge/Three.js-WebGL2-000000?logo=threedotjs&logoColor=white) ![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 
-Use Node.js 24, npm and a browser with WebGL 2.
+<img src="docs/studio.gif" alt="Caliber assembling and exploding a mechanical watch" width="800" />
 
-```sh
+## Studio
+
+Caliber builds a watch across five stages: **Movement**, **Dial**, **Hands**, **Case**, and **Strap**. Changing movement size or case profile restricts the remaining stages to parts that physically fit.
+
+The axial slider separates 56 to 78 mechanical groups on the movement stage, or the case, hands, dial, intact movement, caseback, and folding strap on later stages. The studio also supports crown winding, rotating ceramic bezels, chronograph pushers, three lighting modes (**Dark**, **Light**, **Lume**), ticking audio, and PNG capture in Showcase mode.
+
+## Movements
+
+All 19 calibers share a 3 Hz (6 beats per second) gear train and Swiss lever escapement synced to local time. Each uncased movement has 165 to 261 named parts and 244 to 410 checked connections.
+
+| Size Range  | Case Widths                   | Calibers                                   | Configurations                                                                 |
+| ----------- | ----------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| **Classic** | 36 to 42 mm (27, 29 mm rect.) | `CB-01` through `CB-06`, `CB-13`           | Manual, automatic, date, GMT, moonphase, micro-rotor, chronograph, rectangular |
+| **Compact** | 28 to 34 mm                   | `CB-07`, `CB-08`, `CB-08D`, `CB-11`        | Manual, automatic, date, moonphase                                             |
+| **Petite**  | 24, 26 mm (20, 22 mm rect.)   | `CB-09`, `CB-09S`, `CB-10`, `CB-12` series | Two-hand, small seconds, rectangular, automatic, date, moonphase               |
+
+Smaller plates scale balance inertia and hairspring thickness together to preserve the 6-beat rate. Dimensions and CSV part/connection registers are in [docs/movement-atlas.md](docs/movement-atlas.md); train ratios and spring assumptions are in [docs/cb-01.md](docs/cb-01.md).
+
+## Architecture
+
+Every part is generated procedurally in Three.js with no external CAD models, image textures, or environment maps. Solid metal parts and dial blanks use a custom extrusion path (`src/watch/extrusion.ts`), and GLSL shaders render brushed grain, Geneva stripes, perlage, blued steel, dial patterns, and depth-based shadows. Shaders compile asynchronously at startup while a WebGL sync fence gates the initial reveal, and picker swatches load from a single sprite sheet (`src/samples.webp`).
+
+`tests/geometry/` and `scripts/fit.ts` construct the Three.js meshes headless in Node and check surface gaps and collisions with `three-mesh-bvh`. The suite checks that every visible solid connects back to the mainplate, matches the CSV registers in `docs/`, integrates the expected balance-wheel inertia for the 6-beat rate, and clears neighboring parts across escapement impulses, winding, stem withdrawal, calendar rollovers, and exploded views.
+
+Fonts, ticking audio, and swatches bundle locally through Vite (`npm run build`), with builds saved in `localStorage`. The resulting `dist/` directory deploys as static assets on Cloudflare Workers (`wrangler.json`).
+
+## Development
+
+Requires Node.js 24+ and WebGL 2:
+
+```bash
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. For a first build, choose **Hand-wound**, drag the crown upward and watch the ratchet turn. Try the slider from the back of the movement to see how the bridges lift away from the train.
+`npm run verify` runs lint, typecheck, unit tests, headless 3D clearance tests (`npm run test:geometry`), build, and Playwright tests.
 
-Turn on **Audio** in the studio menu to hear the escapement tick six times per second. Caliber remembers the setting and waits for your first interaction on return. Separating the watch or hiding the tab pauses the sound.
+## License
 
-## How it works
-
-- [Design](src/design.ts) and [sizing](src/sizing.ts) define the available parts and which combinations fit. The [builder](src/builder.ts) uses those rules for both assembly and later edits.
-- [Drive](src/drive.ts) and [escapement](src/escapement.ts) describe the motion of the train. The hands follow device time. The model uses an ideal timebase and approximates contact and spring behavior. The [CB–01 notes](docs/cb-01.md) explain the assumptions and limits of the geometry checks.
-- [Studio](src/studio.ts) renders the procedural [watch components](src/watch) with Three.js. The part picker uses a single sheet of rendered previews so it can display the choices without running a separate renderer for each one. Run `npm run samples` after changing their geometry or materials.
-
-## Verify and build
-
-Run `npx playwright install chromium` once for browser testing. On Windows the tests use installed Google Chrome when available.
-
-- `npm run verify` runs lint, formatting checks, TypeScript, unit and mechanical tests, a production build and Playwright against that build.
-- `npm run build` writes the static site to `dist/`. Use `npm run preview` to inspect it locally.
-
-The build bundles [Three.js](https://threejs.org/) under the MIT license and [Inter](https://fontsource.org/fonts/inter) and [Cormorant Garamond](https://fontsource.org/fonts/cormorant-garamond) from Fontsource under the SIL Open Font License. Their license texts ship in `dist/licenses.txt`.
-
-The ticking comes from [Junghans wristwatch by balogrichard](https://freesound.org/people/balogrichard/sounds/853137/), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Caliber filters eight individual ticks from the contact microphone recording and spaces them at the movement’s beat rate.
+MIT. See [LICENSE](LICENSE).

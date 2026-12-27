@@ -1,4 +1,4 @@
-import { frameWidth, dimensions, isForm } from '../src/sizing.ts'
+import { frameWidth, dimensions, isForm } from '../../src/sizing.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, type Object3D, Raycaster, Vector3 } from 'three'
@@ -15,11 +15,11 @@ import {
   springPoint,
   balanceAmplitude,
   escapeTeeth,
-} from '../src/mechanics.ts'
-import { driveState } from '../src/drive.ts'
-import { models } from '../scripts/catalog.ts'
-import { strapFit } from '../src/watch/strap-path.ts'
-import { bandScale, options, winding, original } from '../src/design.ts'
+} from '../../src/mechanics.ts'
+import { driveState } from '../../src/drive.ts'
+import { models } from '../../scripts/catalog.ts'
+import { strapFit } from '../../src/watch/strap-path.ts'
+import { bandScale, options, winding, original } from '../../src/design.ts'
 import {
   strapSection,
   saddleStitches,
@@ -27,22 +27,22 @@ import {
   stitchPitch,
   edgeInset,
   curve,
-} from '../src/watch/strap.ts'
-import { assembly } from '../src/watch/layers.ts'
-import { fastener } from '../src/watch/fastener.ts'
-import { extrude, lathe, polygon, springRibbon } from '../src/watch/geometry.ts'
-import { SolidExtrusion } from '../src/watch/extrusion.ts'
-import { moldedSeat } from '../src/watch/leather.ts'
-import { reach } from '../src/watch/outline.ts'
-import { dialBlank } from '../src/watch/dial.ts'
-import { buildCase, buildLugs, extension, radiusAt, shoulderY } from '../src/watch/case.ts'
-import { softRound } from '../src/watch/soft-round.ts'
-import { glazing } from '../src/watch/glass.ts'
-import { caseMaterials, dialMaterials, luminousFill } from '../src/watch/surface.ts'
-import { movement, balanceCock, posts, curbOffset, pinRadius, pinCenters } from '../src/watch/caliber.ts'
-import { balanceWheel, buildTrain } from '../src/watch/train.ts'
-import { bore } from '../src/watch/transmission.ts'
-import { gearOutline, escapeOutline } from '../src/watch/gearing.ts'
+} from '../../src/watch/strap.ts'
+import { assembly } from '../../src/watch/layers.ts'
+import { fastener } from '../../src/watch/fastener.ts'
+import { extrude, lathe, polygon, springRibbon } from '../../src/watch/geometry.ts'
+import { SolidExtrusion } from '../../src/watch/extrusion.ts'
+import { moldedSeat } from '../../src/watch/leather.ts'
+import { reach } from '../../src/watch/outline.ts'
+import { dialBlank } from '../../src/watch/dial.ts'
+import { buildCase, buildLugs, extension, radiusAt, shoulderY } from '../../src/watch/case.ts'
+import { softRound } from '../../src/watch/soft-round.ts'
+import { glazing } from '../../src/watch/glass.ts'
+import { caseMaterials, dialMaterials, luminousFill } from '../../src/watch/surface.ts'
+import { movement, balanceCock, posts, curbOffset, pinRadius, pinCenters } from '../../src/watch/caliber.ts'
+import { balanceWheel, buildTrain } from '../../src/watch/train.ts'
+import { bore } from '../../src/watch/transmission.ts'
+import { gearOutline, escapeOutline } from '../../src/watch/gearing.ts'
 
 void test('solid metal extrusions skip texture buffers without affecting mixed materials or machining', () => {
   const root = new Group()

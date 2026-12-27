@@ -40,8 +40,16 @@ void main(){
   float silk=band(crossLight,-.636,.094,.178)+.28*band(crossLight,.249,.034,.092);
   gloss+=.093*silk*smoothstep(.05,.66,panel.z);
   exposure+=.084*dot(radial,normalize(vec2(dot(L,right),dot(L,up))+.001));
+  exposure*=.86;
   vec3 color=mix(body*exposure,vec3(ambient),min(1.,.62*grazing+.53*bevel));
   color+=gloss*(1.-.62*body);
+  vec3 lamp=roomRay(normalize(R+.44*edge-vec3(eye.xy*.006,0.)));
+  float across=dot(lamp.xy,vec2(.809,-.588));
+  float aa=min(.12,length(fwidth(lamp))*.5);
+  float window=band(across,-.27,.062,.016+aa)+.55*band(across,-.165,.014,.011+aa);
+  window+=.42*band(across,.285,.034,.024+aa);
+  window*=smoothstep(.1,.5,lamp.z);
+  color+=vec3(.93,.965,1.)*window*(.36+.3*grazing)*(1.-.45*body);
   gl_FragColor=vec4(color*(.28+.72*contact()),1.);
 }`
 
@@ -374,9 +382,37 @@ export function specialBezels(root: Group, mat: CaseMaterials) {
         : [tick(-w, 18.74), tick(-w, end), tick(w, end), tick(w, 18.74)],
     )
   }
+  const dayNumerals: ReturnType<typeof print>[] = []
+  const dayScale: Vertex[][] = []
+  for (let hour = 1; hour < 24; hour++) {
+    if (hour % 2 === 0) {
+      if (typeof document === 'undefined') continue
+      const axis = group(ceramic)
+      axis.rotation.z = (-tau * hour) / 24
+      dayNumerals.push(
+        print(axis, 3.2, 2.161, 192, 0xf5f2e8, (ctx) => {
+          ctx.font = '610 1.214px Inter'
+          ctx.fillText(String(hour), 0, 0.02)
+        }),
+      )
+      continue
+    }
+    const a = (tau * hour) / 24
+    const mark = (x: number, r: number): Vertex => [
+      x * Math.cos(a) + r * Math.sin(a),
+      r * Math.cos(a) - x * Math.sin(a),
+      2.157,
+    ]
+    dayScale.push([mark(-0.12, 18.5), mark(-0.12, 17.9), mark(0.12, 17.9), mark(0.12, 18.5)])
+  }
   const graduations = metal([1, 1, 1], 14)
-  facets(teeth, graduations.mat, scale)
-  facets(indent, graduations.mat, broad)
+  // The first facet is the zero triangle, which both scales share.
+  facets(teeth, graduations.mat, scale.slice(0, 1))
+  const minuteScales = [
+    facets(teeth, graduations.mat, scale.slice(1)),
+    facets(indent, graduations.mat, broad),
+  ]
+  const hourScale = facets(ceramic, graduations.mat, dayScale)
   facets(teeth, luminousFill, [
     [
       [-0.41, 18.67, 2.166],
@@ -412,7 +448,9 @@ export function specialBezels(root: Group, mat: CaseMaterials) {
     bays,
     bolted,
     ceramic,
-    tone: (key: Design['insert'], delta: number, bezel: Design['bezel']) => {
+    tone: (key: Design['insert'], delta: number, bezel: Design['bezel'], day = false) => {
+      for (const part of [...minuteScales, ...numerals]) part.visible = !day
+      for (const part of [hourScale, ...dayNumerals]) part.visible = day
       indent.visible = bezel === 'inlet'
       teeth.visible = !indent.visible
       for (const stud of studs) {
@@ -428,8 +466,8 @@ export function specialBezels(root: Group, mat: CaseMaterials) {
       const stretch = 1 + delta / 2.4
       pip.position.y = 17.1 + 1.29 * stretch
       pip.scale.setScalar(Math.min(1, stretch * 0.712))
-      const width = Math.min(stretch, indent.visible ? 1.87 : 1.16)
-      for (const numeral of numerals) {
+      const width = Math.min(stretch, indent.visible ? 1.87 : 1.7)
+      for (const numeral of [...numerals, ...dayNumerals]) {
         numeral.material.color.setHex(finish.darkScale ? 0x101620 : 0xf5f2e8)
         numeral.position.y = 17.1 + 1.068 * stretch
         numeral.scale.set(width, indent.visible ? 1.06 * stretch : stretch, 1)

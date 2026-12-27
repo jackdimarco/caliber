@@ -1,4 +1,4 @@
-import { frameWidth, dimensions } from '../src/sizing.ts'
+import { frameWidth, dimensions, isForm } from '../src/sizing.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, type Object3D, Raycaster, Vector3 } from 'three'
@@ -18,8 +18,16 @@ import {
 } from '../src/mechanics.ts'
 import { driveState } from '../src/drive.ts'
 import { models } from '../scripts/catalog.ts'
-import { bandScale, options, winding } from '../src/design.ts'
-import { strapSection, saddleStitches, stitchStart, stitchPitch, curve } from '../src/watch/strap.ts'
+import { strapFit } from '../src/watch/strap-path.ts'
+import { bandScale, options, winding, original } from '../src/design.ts'
+import {
+  strapSection,
+  saddleStitches,
+  stitchStart,
+  stitchPitch,
+  edgeInset,
+  curve,
+} from '../src/watch/strap.ts'
 import { assembly } from '../src/watch/layers.ts'
 import { fastener } from '../src/watch/fastener.ts'
 import { extrude, lathe, polygon, springRibbon } from '../src/watch/geometry.ts'
@@ -195,6 +203,7 @@ void test('scrubbing in either direction keeps drive axes and restores every lay
     compactMoon: 78,
     petiteManual: 56,
     formManual: 56,
+    classicForm: 56,
     petiteAuto: 77,
     petiteDate: 78,
     petiteMoon: 78,
@@ -481,7 +490,7 @@ void test('the field bezel has one polished slope while the generic smooth bezel
   assert.ok(curvature('pebble') < 0.003)
 })
 
-void test('the 42 mm scalloped bezel carries a four millimeter insert and clears the lower date', () => {
+void test('42 mm dive bezels carry a wide insert and clear the lower date', () => {
   const shell = buildCase(new Group(), caseMaterials())
   for (const bezel of ['inlet', 'ceramic', 'inlet'] as const) {
     shell.fit(true, 'pelagic', bezel, 'dome', 'large', 'calendar', 'oceanBlue', 'tonalSix')
@@ -496,7 +505,7 @@ void test('the 42 mm scalloped bezel carries a four millimeter insert and clears
       if (i < 1500) assert.equal(hit, undefined)
     }
     if (bezel === 'inlet') assert.ok(width > 3.75 && width < 4.15, String(width))
-    else assert.ok(width > 2.4 && width < 2.8, String(width))
+    else assert.ok(width > 3.3 && width < 3.9, String(width))
   }
 })
 
@@ -597,7 +606,7 @@ void test('reselecting a hidden bezel after resizing fits it exactly like a fres
 void test('case profiles seat the chosen crystal and keep the caseback screws recessed', () => {
   const root = new Group()
   const shell = buildCase(root, caseMaterials())
-  const thickness = { low: 8.45, dome: 9.54, box: 9.58 }
+  const thickness = { low: 8.45, dome: 10.01, box: 10.88 }
   for (const automatic of [false, true, false]) {
     for (const shape of Object.keys(options.shape) as (keyof typeof options.shape)[]) {
       for (const bezel of Object.keys(options.bezel) as (keyof typeof options.bezel)[]) {
@@ -686,7 +695,8 @@ void test('strap grain follows surface distance over both faces of each spring-b
 })
 
 void test('double-wrap leather and stitching keep every vertex across the full extra turn', () => {
-  for (const geometry of [strapSection(-1, undefined, 31), saddleStitches(-1, 31)]) {
+  const fit = strapFit({ ...original, band: 'wrap' })
+  for (const geometry of [strapSection(-1, undefined, fit), saddleStitches(-1, fit)]) {
     const count = geometry.getAttribute('position').count
     assert.ok(count > 65535)
     assert.equal(geometry.getAttribute('uv').count, count)
@@ -708,7 +718,7 @@ void test('thread enters the leather at the punctures and stands proud between t
       const t = d / curve
       const direction = new Vector3(0, -sign * Math.sin(t), -Math.cos(t))
       const ray = new Raycaster(
-        new Vector3(10 - 0.056 * d - 1.36, 20.68 * sign, -2.64 - curve).addScaledVector(
+        new Vector3(10 - 0.056 * d - edgeInset, 20.68 * sign, -2.64 - curve).addScaledVector(
           direction,
           -curve - 4,
         ),
@@ -720,7 +730,7 @@ void test('thread enters the leather at the punctures and stands proud between t
       return hide.distance - thread.distance
     }
     const relief = height(stitchStart + stitchPitch * 0.5)
-    assert.ok(relief > 0.1 && relief < 0.23)
+    assert.ok(relief > 0.2 && relief < 0.34)
     assert.ok(height(stitchStart + 0.025) < 0.05)
   }
 })
@@ -774,17 +784,27 @@ void test('curb pins straddle only the outer turn through the full balance swing
   }
 })
 
-void test('the Gallery bezel retains both grooves inside the case shoulder at every size', () => {
+void test('grooved rectangular bezels retain both grooves inside the case shoulder at every size', () => {
   const root = new Group()
   const shell = buildCase(root, caseMaterials())
   const point = new Vector3()
   const ray = new Raycaster(new Vector3(), new Vector3(0, 0, -1), 0, 4)
   shell.adjustRim(10, 20)
-  for (const model of ['manual', 'compactAuto', 'compactManual', 'petiteManual', 'petiteAuto'] as const)
+  for (const model of [
+    'manual',
+    'compactAuto',
+    'compactManual',
+    'petiteManual',
+    'petiteAuto',
+    'classicForm',
+    'formManual',
+  ] as const)
     for (const size of dimensions(model).sizes) {
+      const shape = isForm(model) ? 'linea' : 'gallery'
       const delta = (frameWidth(model, size) - 39) / 2
       for (const bezel of ['smooth', 'satin', 'stepped'] as const) {
-        shell.fit(winding(model) === 'rotor', 'gallery', bezel, 'low', size, model)
+        if (shape === 'linea' && bezel !== 'stepped') continue
+        shell.fit(winding(model) === 'rotor', shape, bezel, 'low', size, model)
         let inset = Infinity
         const visible = visibleMeshes(root)
         for (const part of visible) {
@@ -794,15 +814,15 @@ void test('the Gallery bezel retains both grooves inside the case shoulder at ev
             point.fromBufferAttribute(pos, i).applyMatrix4(part.matrixWorld)
             if (point.z < 9 || point.z > 13) continue
             const { x, y } = point
-            const contour = radiusAt('gallery', Math.atan2(y, x)) + delta
+            const contour = radiusAt(shape, Math.atan2(y, x)) + delta
             inset = Math.min(inset, contour - Math.hypot(x, y))
           }
         }
         assert.ok(inset > 0.05 && inset < 0.2, [size, bezel, inset].join(' '))
         for (const sign of [1, -1]) {
           const height = (fraction: number) => {
-            const opening = reach('gallery', Math.PI / 2)
-            const shoulder = radiusAt('gallery', Math.PI / 2) + delta
+            const opening = reach(shape, Math.PI / 2)
+            const shoulder = radiusAt(shape, Math.PI / 2) + delta
             ray.ray.origin.set(0.01, sign * (opening + fraction * (shoulder - opening)), 13)
             const hit = ray.intersectObjects(visible, false)[0]
             assert.ok(hit)

@@ -37,6 +37,7 @@ void test('every part selection round trips and old builds acquire the new defau
       const build = { ...original }
       if (choice === 'linea' || choice === 'miniature' || choice === 'smallFrame')
         choose(build, 'caliber', 'formManual')
+      if (choice === 'shortFrame' || choice === 'tallFrame') choose(build, 'caliber', 'classicForm')
       if (choice === 'small' || choice === 'tiny') choose(build, 'caliber', 'petiteManual')
       if (['petite', 'grace', 'midsize', 'medium'].includes(String(choice)))
         choose(build, 'caliber', 'compactManual')
@@ -67,6 +68,21 @@ void test('the matched crown follows the case while an explicit grip stays put',
   }
   assert.ok(openingScale('pebble', 'compact', 'sweep') < 0.91)
   assert.ok(openingScale('pebble', 'compact', 'calendar') * 15.09 > 12.66 + 1.762)
+})
+
+void test('dive bezels leave a realistic dial opening that still clears the date and small seconds', () => {
+  for (const bezel of ['ceramic', 'inlet'] as const)
+    for (const [size, width] of [
+      ['classic', 39],
+      ['broad', 41],
+      ['large', 42],
+    ] as const) {
+      for (const caliber of ['sweep', 'manual', 'chronograph'] as const) {
+        const share = (2 * 16.64 * openingScale('pelagic', size, caliber, bezel)) / width
+        assert.ok(share > 0.71 && share < 0.76, [bezel, size, caliber, share].join(' '))
+      }
+      assert.ok(16.35 * openingScale('pelagic', size, 'calendar', bezel) > 12.66 + 1.762)
+    }
 })
 
 void test('old GMT builds and links keep the watch and drop the city selection', () => {

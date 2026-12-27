@@ -4,6 +4,7 @@ import {
   diameters,
   frameWidth,
   fitGroup,
+  isForm,
   matchingCaliber,
   sizeFits,
   type Fit,
@@ -13,7 +14,7 @@ const bracelets = {
   riviere: 'Rivière',
   mosaic: 'Marquise',
   milanese: 'Milanese',
-  bangle: 'Bangle',
+  bangle: 'Open cuff',
   trio: 'Three-link',
   taper: 'Satin taper',
   wing: 'Wing',
@@ -38,6 +39,7 @@ export const options = {
     lunar: 'Moonphase',
     micro: 'Micro-rotor',
     chronograph: 'Chronograph',
+    classicForm: 'Rectangular',
     compactManual: 'Hand-wound',
     compactAuto: 'Automatic',
     compactDate: 'Date',
@@ -54,7 +56,9 @@ export const options = {
     smallFrame: '22 mm',
     tiny: '24 mm',
     small: '26 mm',
+    shortFrame: '27 mm',
     petite: '28 mm',
+    tallFrame: '29 mm',
     grace: '30 mm',
     midsize: '32 mm',
     medium: '34 mm',
@@ -201,7 +205,14 @@ export const options = {
     wrap: 'Double tour',
     ...bracelets,
   },
-  seam: { tone: 'Tonal', cream: 'Ivory', rust: 'Orange' },
+  buckle: {
+    fittedBuckle: 'Matched',
+    dress: 'Dress',
+    heritage: 'Heritage',
+    sport: 'Sport',
+    deployant: 'Deployant',
+  },
+  seam: { tone: 'Tonal', cream: 'Ivory' },
   pointer: { needle: 'Needle', pip: 'Lollipop', spark: 'Angled', compassTip: 'Compass' },
   accentHand: {
     plainTip: 'Match hands',
@@ -302,7 +313,7 @@ export const options = {
     bronze: 'Bronze',
   },
   register: { tonal: 'Tonal', contrast: 'Contrast' },
-  hide: { calf: 'Calf', croc: 'Embossed', suede: 'Suede' },
+  hide: { calf: 'Calf', croc: 'Alligator', suede: 'Suede' },
   strap: {
     espresso: 'Espresso',
     black: 'Onyx',
@@ -346,6 +357,7 @@ export const original: Build = {
   pointer: 'needle',
   accentHand: 'plainTip',
   seam: 'tone',
+  buckle: 'fittedBuckle',
   bridge: 'rhodium',
   bezel: 'smooth',
   indices: 'sticks',
@@ -376,6 +388,7 @@ export const reference = {
   lunar: 'CB–04',
   micro: 'CB–05',
   chronograph: 'CB–06',
+  classicForm: 'CB–13',
   compactManual: 'CB–07',
   compactAuto: 'CB–08',
   compactDate: 'CB–08D',
@@ -416,7 +429,7 @@ export function hasRegister(model: Design['caliber']) {
   const kind = architecture(model)
   return kind === 'manual' || kind === 'automatic' || kind === 'chronograph'
 }
-export function minuteShape(design: Design) {
+export function minuteShape(design: Pick<Design, 'minutes' | 'hands'>) {
   if (design.minutes === 'pair') return design.hands
   const label = options.minutes[design.minutes]
   const key = (Object.keys(options.hands) as Design['hands'][]).find((k) => options.hands[k] === label)
@@ -473,6 +486,13 @@ const pairings: Record<Design['metal'], readonly Design['accent'][]> = {
   bronze: ['carbon', 'white'],
 }
 
+export function buckleStyle({ band, buckle, hide }: Pick<Design, 'band' | 'buckle' | 'hide'>) {
+  if (buckle !== 'fittedBuckle') return buckle
+  if (band === 'textile' || band === 'sail' || (band === 'leather' && hide === 'suede')) return 'heritage'
+  if (band === 'tide' || band === 'reef' || band === 'rubber') return 'sport'
+  if (band === 'leather' && hide === 'croc') return 'deployant'
+  return 'dress'
+}
 export function hasStitching(band: Design['band']) {
   return band === 'leather' || band === 'textile' || band === 'sail' || band === 'wrap'
 }
@@ -504,16 +524,20 @@ export function openingScale(
   const room = hasRegister(caliber) ? 0.985 : calendar ? 0.966 : 0.89
   const width = frameWidth(caliber, size)
   const compact = 1 + (width - 39) * 0.037
-  if (dimensions(caliber).pitch < 1 && width > 39 && !hasInsert(bezel)) return 1 + (width - 39) * 0.019
-  if (bezel !== 'inlet') return Math.max(room, Math.min(1, compact))
-  if (architecture(caliber) === 'calendar' && dateAtSix(dateAt)) return 0.935
-  return Math.max(room, Math.min(0.935, compact))
+  if (hasInsert(bezel) || bezel === 'fluted' || bezel === 'bolted') {
+    // Real dive bezels leave a dial opening of about 74% of the case width.
+    const share = hasInsert(bezel) ? 0.0222 : 0.0234
+    const floor =
+      architecture(caliber) === 'calendar' && !dateAtSix(dateAt) ? 0.885 : hasRegister(caliber) ? 0.85 : 0.8
+    return Math.max(floor, width * share)
+  }
+  if (dimensions(caliber).pitch < 1 && width > 39) return 1 + (width - 39) * 0.019
+  return Math.max(room, Math.min(1, compact))
 }
 
 export function compatible<T extends Part>(design: Design, part: T, key: Design[T]) {
   if (part === 'size') return sizeFits(design.caliber, key as Design['size'])
-  if (part === 'shape' && design.caliber === 'formManual') return key === 'linea'
-  if (part === 'shape' && key === 'linea') return design.caliber === 'formManual'
+  if (part === 'shape') return isForm(design.caliber) === (key === 'linea')
   if (part === 'accent') return key === 'matching' || pairings[design.metal].some((accent) => accent === key)
   if (part === 'handMetal') return lightDial(design.dial) || (key !== 'ink' && key !== 'blued')
   if (part === 'bezel' && outline(design.shape) !== 'circle')
@@ -541,30 +565,34 @@ export function choose<T extends Part>(design: Design, part: T, key: Design[T]) 
 
 function fitSize(design: Design) {
   if (!sizeFits(design.caliber, design.size)) design.size = dimensions(design.caliber).initial
-  if (!compatible(design, 'shape', design.shape))
-    design.shape = design.caliber === 'formManual' ? 'linea' : 'gallery'
+  if (!compatible(design, 'shape', design.shape)) design.shape = isForm(design.caliber) ? 'linea' : 'gallery'
   if (outline(design.shape) !== 'circle' && !compatible(design, 'bezel', design.bezel))
     choose(design, 'bezel', 'satin')
 }
 export function movementSelection(design: Build) {
   const choices = new Map<Fit, Design['caliber']>()
-  const widths = new Map<Fit | 'form', Design['size']>()
+  const widths = new Map<Fit | Design['caliber'], Design['size']>()
   let profile: Design['shape'] | undefined
   let replaced: Pick<Build, 'bezel' | 'bezelMinute'> | undefined
   let source = design.caliber
 
   function widthKey(model: Design['caliber']) {
-    return model === 'formManual' ? 'form' : fitGroup(model)
+    return isForm(model) ? model : fitGroup(model)
+  }
+  function preview(fit: Fit) {
+    if (fit === fitGroup(design.caliber)) return design.caliber
+    const match = isForm(design.caliber) && fit !== 'compact' ? design.caliber : source
+    return choices.get(fit) ?? matchingCaliber(match, fit)
   }
   function install(model: Design['caliber']) {
     const { caliber, size, shape, bezel, bezelMinute } = design
     if (caliber === model) return
     widths.set(widthKey(caliber), size)
     choose(design, 'caliber', model)
-    if (model === 'formManual') {
+    if (isForm(model) && !isForm(caliber)) {
       profile = shape
       replaced = bezel !== design.bezel ? { bezel, bezelMinute } : undefined
-    } else if (caliber === 'formManual' && profile) {
+    } else if (!isForm(model) && isForm(caliber) && profile) {
       choose(design, 'shape', profile)
       if (replaced && bezel === 'satin') {
         choose(design, 'bezel', replaced.bezel)
@@ -575,6 +603,7 @@ export function movementSelection(design: Build) {
     if (width) choose(design, 'size', width)
   }
   return {
+    preview,
     pick(model: Design['caliber']) {
       if (architecture(model) !== 'twoHand') {
         source = model
@@ -586,7 +615,7 @@ export function movementSelection(design: Build) {
       const current = fitGroup(design.caliber)
       if (fit === current) return
       choices.set(current, design.caliber)
-      install(choices.get(fit) ?? matchingCaliber(source, fit))
+      install(preview(fit))
     },
   }
 }

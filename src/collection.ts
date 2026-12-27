@@ -35,7 +35,8 @@ export function fromHash(hash: string) {
       if (design.emblem === 'bare' && !parts.has('typeface')) design.typeface = 'modern'
       continue
     }
-    if (value === null) continue
+    // Orange stitching is no longer offered, so older links that used it keep the default.
+    if (value === null || (key === 'seam' && value === 'rust')) continue
     if (!Object.hasOwn(options[key], value)) return
     Object.assign(design, { [key]: value })
   }

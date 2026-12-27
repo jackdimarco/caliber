@@ -247,6 +247,17 @@ export function disk(
   )
 }
 
+export function roundedFrame(half: number, low: number, high: number, radius: number) {
+  const points: [number, number][] = []
+  for (let i = 0; i < 28; i++) {
+    const angle = ((i - Math.floor(i / 7)) * Math.PI) / 12
+    const x = Math.floor(i / 7) % 3 ? radius - half : half - radius
+    const y = i < 14 ? high - radius : low + radius
+    points.push([x + radius * Math.cos(angle), y + radius * Math.sin(angle)])
+  }
+  return points
+}
+
 export function polygon(points: readonly Point[]) {
   return new Shape(points.map(([x, y]) => new Vector2(x, y)))
 }
@@ -425,9 +436,8 @@ export function pivotHead(parent: Group, metal: Material, radius: number, start:
   )
 }
 
-export function appliedMark(parent: Group, material: Material, radius: number, height: number) {
+export function starShape(radius: number) {
   const base = (8 * radius) / 20
-  const opening = (6 * radius) / 20
   const shape = polygon([
     [-base, radius],
     [0, base],
@@ -448,11 +458,15 @@ export function appliedMark(parent: Group, material: Material, radius: number, h
   ])
   shape.holes.push(
     polygon([
-      [0, opening],
-      [-opening, 0],
-      [0, -opening],
-      [opening, 0],
+      [0, base],
+      [-base, 0],
+      [0, -base],
+      [base, 0],
     ]),
   )
-  return extrude(parent, material, shape, 0, height, 0)
+  return shape
+}
+
+export function appliedMark(parent: Group, material: Material, radius: number, height: number) {
+  return extrude(parent, material, starShape(radius), 0, height, 0)
 }

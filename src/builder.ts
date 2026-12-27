@@ -3,7 +3,6 @@ import {
   caseLabel,
   complication,
   dimensions,
-  diameters,
   fits,
   fitGroup,
   widthRange,
@@ -12,6 +11,8 @@ import {
 import { extension } from './watch/case.ts'
 import {
   movementSelection,
+  minuteShape,
+  buckleStyle,
   hasRegister,
   hasInsert,
   winding,
@@ -36,13 +37,12 @@ import positions from './samples.json'
 import type { studio } from './studio.ts'
 
 const titles = { caliber: 'Movement', metal: 'Case', dial: 'Dial', hands: 'Hands', strap: 'Strap' }
-const actions = { caliber: 'Dial', dial: 'Hands', hands: 'Case', metal: 'Strap', strap: 'Finish' }
 const groups = {
   caliber: ['caliber', 'bridge', 'machining', 'screw', 'rotor'],
   metal: ['metal', 'shape', 'size', 'bezel', 'insert', 'crown', 'gem', 'glass'],
   dial: ['dial', 'indices', 'track', 'dateAt'],
   hands: ['hands', 'minutes', 'handMetal', 'register', 'pointer', 'accentHand'],
-  strap: ['band', 'strap', 'hide', 'seam', 'accent'],
+  strap: ['band', 'strap', 'hide', 'seam', 'buckle', 'accent'],
 } as const satisfies Record<Step, readonly Part[]>
 const captions: Record<Part, string> = {
   caliber: 'Caliber',
@@ -71,6 +71,7 @@ const captions: Record<Part, string> = {
   hands: 'Hour hand',
   handMetal: 'Hands & markers',
   band: 'Style',
+  buckle: 'Buckle',
   strap: 'Leather color',
   register: 'Small seconds',
   hide: 'Leather finish',
@@ -105,7 +106,7 @@ const kinds: Record<Part, string> = {
   typeface: 'segments',
   emblem: 'segments',
   insert: 'samples',
-  minutes: 'segments',
+  minutes: 'cards',
   machining: 'segments',
   screw: 'samples',
   rotor: 'samples',
@@ -129,7 +130,8 @@ const kinds: Record<Part, string> = {
   accent: 'samples',
   indices: 'segments',
   bezel: 'segments',
-  band: 'segments',
+  band: 'cards',
+  buckle: 'segments',
 }
 
 function persist(design: Build) {
@@ -172,7 +174,7 @@ export function builder(
     if (part === 'pointer' || part === 'accentHand') return architecture(design.caliber) !== 'twoHand'
     if (part === 'dateAt') return architecture(design.caliber) === 'calendar'
     if (part === 'rotor') return winding(design.caliber) !== 'manual'
-    if (part === 'strap') return !isBracelet(design.band)
+    if (part === 'strap' || part === 'buckle') return !isBracelet(design.band)
     if (part === 'hide') return design.band === 'leather' || design.band === 'wrap'
     if (part === 'seam') return hasStitching(design.band)
     if (part === 'accent') return isBracelet(design.band) && design.band !== 'milanese'
@@ -193,6 +195,11 @@ export function builder(
   let movements = movementSelection(design)
   const next = el('#next')
   const back = el('#back')
+  const backLabel = el('#back span')
+  const nextLabel = el('#next span')
+  const progress = el('#progress')
+  const steps = sequence.filter((step) => step !== 'complete')
+  progress.setAttribute('aria-valuemax', String(steps.length))
   const stageButton = el('#stage')
   const menu = el('#steps')
   const range = el('#explode')
@@ -308,27 +315,47 @@ export function builder(
     panelWidth = entry.contentRect.width
     alignRows()
   }).observe(el('#choices'))
+  function caseDimensions(size = design.size) {
+    return caseLabel(design.caliber, size, extension(design.shape), outline(design.shape) !== 'circle')
+  }
+  function showNavigation() {
+    if (active === 'complete') return
+    const index = steps.indexOf(active)
+    const previous = steps[index - 1]
+    const forward = steps[index + 1]
+    const editing = design.stage === 'complete'
+    progress.setAttribute('aria-valuenow', String(index + 1))
+    back.toggleAttribute('disabled', !previous)
+    backLabel.textContent = previous ? titles[previous] : ''
+    back.ariaLabel = previous ? 'Back to ' + titles[previous] : null
+    back.onclick = () => {
+      if (previous) select(previous)
+    }
+    nextLabel.textContent = editing ? 'Done' : forward ? titles[forward] : 'Finish'
+    next.onclick = () => {
+      select(editing ? 'complete' : (forward ?? 'complete'))
+    }
+  }
   function render(change: 'view' | 'material' | 'stage') {
     const focus = change === 'stage'
-    const editing = design.stage === 'complete'
     document.body.dataset.stage = active
     document.body.dataset.metal = design.metal
     document.body.dataset.hands = design.handMetal
     document.body.dataset.skin = design.strap
     if (active !== 'complete' && (!partInView || !available(partInView))) partInView = groups[active][0]
     el('#stage span').textContent = active === 'complete' ? 'Edit watch' : titles[active]
-    back.toggleAttribute('disabled', active === 'caliber')
-    el('#next span').textContent = active === 'complete' ? '' : editing ? 'Done' : actions[active]
+    if (focus) showNavigation()
     fitControls.hidden = partInView !== 'caliber'
     const group = fits[fitGroup(design.caliber)].label
     const info = active === 'caliber' ? reference[design.caliber] : group
     context.textContent =
       partInView === 'size'
         ? group + ' · ' + reference[design.caliber]
-        : info + ' · ' + String(diameters[design.size]) + ' mm case'
+        : info + ' · ' + caseDimensions() + ' case'
     if (focus) spread(0)
     for (const update of refresh) update()
     alignRows()
+    watch.showBuckle(partInView === 'buckle' && active === 'strap', design)
     if (change === 'view') return
     watch.apply(design)
     watch.build(design, active, focus)
@@ -379,7 +406,6 @@ export function builder(
   for (const fit of Object.keys(fits) as Fit[]) {
     const button = document.createElement('button')
     const range = document.createElement('small')
-    range.textContent = widthRange(fits[fit].sizes)
     button.append(fits[fit].label, range)
     button.dataset.fit = fit
     button.onclick = () => {
@@ -390,6 +416,7 @@ export function builder(
     }
     fitControls.append(button)
     refresh.push(() => {
+      range.textContent = widthRange(dimensions(movements.preview(fit)).sizes)
       button.setAttribute('aria-pressed', String(fitGroup(design.caliber) === fit))
     })
   }
@@ -455,13 +482,10 @@ export function builder(
       row.setAttribute('aria-label', label.data)
       output.value =
         part === 'size'
-          ? caseLabel(
-              design.caliber,
-              design.size,
-              extension(design.shape),
-              outline(design.shape) !== 'circle',
-            )
-          : String(choices[selections[part]])
+          ? caseDimensions()
+          : part === 'buckle'
+            ? options.buckle[buckleStyle(design)]
+            : String(choices[selections[part]])
       if (!section.hidden) el('#name').textContent = output.value
     })
     for (const k of Object.keys(choices)) {
@@ -475,6 +499,14 @@ export function builder(
       if (part === 'insert') button.style.setProperty('--texture', insertSample(key as Design['insert']))
       if (part === 'dial' || part === 'hands' || part === 'band' || part === 'shape')
         button.style.setProperty('--sample', samples[key as Design['dial' | 'hands' | 'band' | 'shape']])
+      if (part === 'minutes') {
+        const showBlade = () => {
+          const style = minuteShape({ hands: design.hands, minutes: key as Design['minutes'] })
+          button.style.setProperty('--sample', positions[`minute-${style}`])
+        }
+        if (key === 'pair') refresh.push(showBlade)
+        else showBlade()
+      }
       if (part === 'caliber') {
         const model = k as Design['caliber']
         const label = document.createElement('span')
@@ -496,9 +528,10 @@ export function builder(
           range.textContent = widths
           button.append(range)
         }
-      } else if (part === 'hands' || part === 'band' || part === 'shape')
+      } else if (part === 'hands' || part === 'minutes' || part === 'band' || part === 'shape')
         button.append(document.createElement('span'), name)
-      else if (row.className === 'segments') button.textContent = name
+      else if (row.className === 'segments' || part === 'metal' || part === 'handMetal')
+        button.textContent = name
       button.onclick = () => {
         cancelClose()
         if (design[part] === key) return
@@ -510,12 +543,7 @@ export function builder(
       refresh.push(() => {
         if (section.hidden) return
         if (part === 'size') {
-          const detail = caseLabel(
-            design.caliber,
-            key as Design['size'],
-            extension(design.shape),
-            outline(design.shape) !== 'circle',
-          )
+          const detail = caseDimensions(key as Design['size'])
           if (button.textContent !== detail) {
             button.textContent = button.title = detail
             button.setAttribute('aria-label', detail)
@@ -529,8 +557,7 @@ export function builder(
       })
     }
   }
-  for (const step of sequence) {
-    if (step === 'complete') continue
+  for (const step of steps) {
     const tab = document.createElement('button')
     tab.textContent = titles[step]
     tab.setAttribute('aria-label', titles[step])
@@ -540,7 +567,7 @@ export function builder(
     el('#steps').append(tab)
     tab.dataset.step = step
     const dot = document.createElement('i')
-    el('#progress').append(dot)
+    progress.append(dot)
     refresh.push(() => {
       tab.disabled = !reachable(design.stage, step)
       if (active === step) tab.setAttribute('aria-current', 'step')
@@ -548,13 +575,6 @@ export function builder(
       dot.classList.toggle('current', active === step)
     })
     for (const part of groups[step]) controls(step, part, options[part])
-  }
-  next.onclick = () => {
-    select(design.stage === 'complete' ? 'complete' : (sequence[sequence.indexOf(active) + 1] ?? 'complete'))
-  }
-  back.onclick = () => {
-    const previous = sequence[sequence.indexOf(active) - 1]
-    if (previous) select(previous)
   }
   const open = (saved: Build) => {
     cancelClose()

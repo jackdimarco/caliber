@@ -17,10 +17,6 @@ async function command(page, id) {
   await page.locator('#menu').click()
   await page.locator('#' + id).click()
 }
-async function reset(page) {
-  await command(page, 'reset')
-  await page.locator('#restart').click()
-}
 async function capture(page, device) {
   await page.clock.setFixedTime(new Date(2026, 0, 12, 10, 8, 37))
   async function save(label, wait = 100) {
@@ -41,7 +37,7 @@ async function capture(page, device) {
   const step = async () => {
     await page.locator('#next').click()
   }
-  await reset(page)
+  await command(page, 'reset')
   await save('builder', 860)
   const view = page.locator('#watch')
   async function profile(label) {
@@ -142,7 +138,7 @@ async function capture(page, device) {
   await edit('strap', 'leather', 'calf', 'espresso', 'tone')
   await step()
   await save('linen', 860)
-  await reset(page)
+  await command(page, 'reset')
   for (let i = 0; i < 5; i++) await step()
   await command(page, 'center')
   await save('dial', 940)
@@ -280,13 +276,13 @@ async function benchmark(browser, url, profile, device) {
         continue
       }
       const benchOrbit = await measureOrbit(page)
-      await reset(page)
+      await command(page, 'reset')
       await page.locator('#explode').press('End')
       const explodedOrbit = await measureOrbit(page)
       await page.locator('[data-key=automatic]').click()
       await page.locator('#explode').press('Home')
       const automaticOrbit = await measureOrbit(page)
-      await reset(page)
+      await command(page, 'reset')
       for (let i = 0; i < 5; i++) await page.locator('#next').click()
       await page.waitForTimeout(1000)
       const orbit = await measureOrbit(page)

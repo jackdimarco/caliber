@@ -150,18 +150,10 @@
 }
 #choices .samples:not(#insert-options, #strap-options) button:before,
 #hands-options span,
+#minutes-options span,
 #shape-options span,
 #band-options span {
   background: var(--texture, url('./samples.webp') var(--sample) / var(--sheet) var(--sheet) no-repeat);
-}
-#hands-options span {
-  width: 31px;
-  height: 31px;
-}
-#band-options span {
-  width: 20px;
-  height: 27px;
-  transform: rotate(14deg);
 }
 #band-options button:not([data-bracelet]) span {
   background-color: var(--hide);

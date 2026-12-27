@@ -1,4 +1,5 @@
 import { architecture, centerSweep } from '../sizing.ts'
+import { wordmarkArt } from '../wordmark.ts'
 import { MeshBasicMaterial, Path, Shape, TubeGeometry, CatmullRomCurve3, Vector3, Mesh } from 'three'
 import type { Group, Material } from 'three'
 import { offset, reshape } from './outline.ts'
@@ -36,9 +37,12 @@ import { padPrint } from './printing.ts'
 import type { gemstone } from './gems.ts'
 import { raisedMarkers } from './indices.ts'
 import { dateX, counterX, moonCenter } from './modules.ts'
-import { centralHands, fittedHand, handLengths, secondsPointers } from './hands.ts'
+import { centralHands, fittedHand, handLengths, handWidths, secondsPointers } from './hands.ts'
 import { alloys, type dialMaterials, luminousFill as lume, metal } from './surface.ts'
 import { chapterEdge } from './chapter.ts'
+
+const standardMark = { baseline: 6.63, height: 1.62, star: 8.87, scale: 1 }
+const gmtMark = { baseline: 5.86, height: 1.49, star: 7.82, scale: 0.84 }
 
 function markings(
   ctx: CanvasRenderingContext2D,
@@ -51,6 +55,7 @@ function markings(
   logo: string,
   form: Outline,
   bottom = false,
+  fit = 1,
 ) {
   const extra = (angle: number) => offset(form, angle) * 0.79
   const six = hasRegister(model) || bottom
@@ -71,7 +76,7 @@ function markings(
   }
   ctx.save()
   if (style === 'instrument') {
-    ctx.font = '675 2.84px Inter'
+    ctx.font = '675 3.1px Inter'
     for (let hour = 0; hour < 12; hour += 3) {
       if ((hour === 6 && six) || (hour === 3 && three) || (hour === 9 && nine)) continue
       const angle = (hour * tau) / 12
@@ -116,7 +121,7 @@ function markings(
       const a = (tau * i) / 12
       const x = Math.sin(a),
         y = -Math.cos(a)
-      ctx.font = field ? '650 2.771px Inter, sans-serif' : '500 3.69px Cormorant, serif'
+      ctx.font = field ? '650 3.1px Inter, sans-serif' : '500 4.2px Cormorant, serif'
       const hour = String(i || 12)
       ctx.fillText(hour, (13.32 + extra(a)) * x, (13.32 + extra(a)) * y)
       if (field && model !== 'world') {
@@ -131,11 +136,11 @@ function markings(
   }
   if (style === 'arabic' || style === 'navigator') {
     const bold = style === 'navigator'
-    ctx.font = bold ? '720 2.98px Inter' : '540 2.46px Inter, sans-serif'
+    ctx.font = bold ? '720 2.98px Inter' : '540 3px Inter, sans-serif'
     for (let hour = 1; hour <= 12; hour++) {
       if ((hour === 6 && six) || (hour === 3 && three) || (hour === 9 && nine)) continue
       const a = (tau * hour) / 12
-      const r = (bold ? 12.32 : 13.56) + extra(a)
+      const r = (bold ? 12.32 : 13.3) + extra(a)
       ctx.fillText(String(hour), r * Math.sin(a), -r * Math.cos(a))
     }
   }
@@ -158,7 +163,7 @@ function markings(
     ].entries()) {
       ctx.save()
       ctx.translate(0, form === 'circle' ? -13.27 : -13.08 - 0.84 * extra((tau * i) / 12))
-      ctx.scale(form === 'circle' ? 0.81 : 0.747, form === 'circle' ? 1.12 : 1.025)
+      ctx.scale(form === 'circle' ? 0.88 : 0.747, form === 'circle' ? 1.3 : 1.025)
       ctx.fillText(hour, 0, 0, 4.86)
       ctx.strokeText(hour, 0, 0, 4.86)
       ctx.restore()
@@ -167,7 +172,7 @@ function markings(
   }
   if (style === 'sector') {
     if (!three && !six) circle(11.64, 0.055)
-    ctx.font = '440 2.4px Inter, sans-serif'
+    ctx.font = '440 2.9px Inter, sans-serif'
     for (let i = 0; i < 12; i++) {
       if (!((i === 3 && three) || (i === 6 && six) || (i === 9 && nine)))
         ctx.fillRect(-0.032, -11.64, 0.064, i === 0 ? 0.38 : i % 3 === 0 ? 1.16 : 0.46)
@@ -205,23 +210,30 @@ function markings(
       ctx.translate(0, -offset(form, (i * tau) / 60))
       const w = precise
         ? major
-          ? 0.234
-          : 0.102
+          ? 0.26
+          : 0.12
         : track === 'blocks'
           ? major
             ? 0.672
             : 0.086
           : major
             ? rail
-              ? 0.195
-              : 0.143
-            : 0.063
+              ? 0.22
+              : 0.2
+            : 0.095
       ctx.fillRect(-w / 2, -16.07, w, rail ? 0.98 : major ? 0.82 : precise ? 0.687 : 0.48)
       ctx.restore()
       ctx.rotate(tau / 60)
     }
-    if (rail) circle(15.09, 0.054, true)
-    if (!precise) circle(rail ? 16.07 : 16.19, rail ? 0.064 : 0.022, true)
+    if (rail) circle(15.09, 0.075, true)
+    if (!precise) circle(rail ? 16.07 : 16.19, rail ? 0.085 : 0.03, true)
+  }
+  if (architecture(model) === 'calendar' && fit < 0.95) {
+    // The date window interrupts the minute track where a wide bezel narrows the dial.
+    const along = bottom ? 1.62 : 1.35
+    const [x, y] = bottom ? [0, dateX] : [dateX, 0]
+    const [w, h] = bottom ? [along, 4] : [4, along]
+    ctx.clearRect(x / fit - w / fit, y / fit - h / fit, (2 * w) / fit, (2 * h) / fit)
   }
   if (model === 'world') {
     ctx.save()
@@ -241,8 +253,8 @@ function markings(
     ctx.restore()
   }
   ctx.save()
-  const y = model === 'world' ? -5.19 : -6.63
-  ctx.translate(0, y)
+  const mark = model === 'world' ? gmtMark : standardMark
+  ctx.translate(0, -mark.baseline)
   if (logo) {
     ctx.save()
     ctx.translate(0, -2.118)
@@ -300,10 +312,10 @@ function markings(
   }
   if (text) {
     if (type === 'classicType' && emblem === 'house' && text === wordmark) {
-      ctx.font = '500 1.89px Cormorant, serif'
-      ctx.lineWidth = 0.027
-      ctx.fillText(text, 0, 0)
-      ctx.strokeText(text, 0, 0)
+      const scale = mark.height / wordmarkArt.height
+      ctx.scale(scale, scale)
+      ctx.translate(-wordmarkArt.width / 2, -wordmarkArt.height / 2)
+      ctx.fill(new Path2D(wordmarkArt.path), 'evenodd')
     } else if (type === 'classicType' || type === 'script') {
       if (type === 'script') ctx.transform(1, 0, -0.28, 1, 0, 0)
       ctx.font = '500 1.63px Cormorant'
@@ -328,7 +340,8 @@ function subdial(ctx: CanvasRenderingContext2D) {
   }
 }
 
-const registerRadius = 4.52
+const registerSize = 4.52
+const tightRegister = 0.82
 const registerHeight = -0.136
 
 function moonWindow() {
@@ -355,7 +368,9 @@ export function dialBlank(
   register: Material = mat,
   model: Design['caliber'] = 'manual',
   bottom = false,
+  tight = false,
 ) {
+  const registerRadius = registerSize * (tight ? tightRegister : 1)
   const plate = new Shape()
   plate.absarc(0, 0, aperture + 0.24, 0, tau, false)
   const hole = new Path()
@@ -404,19 +419,27 @@ export function buildDial(
   const polished = dial.polished
   const rhodium = polished.mat
   const deep = new MeshBasicMaterial({ color: 0x151a22 })
-  const plates = (['manual', 'sweep', 'lunar', 'calendar', 'dateSix', 'chronograph'] as const).map(
-    (model) => {
-      const bottom = model === 'dateSix'
-      const plate = dialBlank(root, dial.main, dial.seconds, bottom ? 'calendar' : model, bottom)
-      if (model === 'calendar' || bottom) {
-        const surround = dateWindow(1.762, 1.231, bottom)
-        surround.holes.push(dateWindow(1.582, 1.075, bottom))
-        const frame = polishedEdge(extrude(plate, rhodium, surround, 0.042, 0.102, 0.042, 12, 5))
-        frame.position.z -= plate.position.z
-      }
-      return { model, plate, adjust: reshape(plate.geometry, aperture) }
-    },
-  )
+  const plates = (
+    [
+      ['manual'],
+      ['sweep'],
+      ['lunar'],
+      ['calendar'],
+      ['dateSix'],
+      ['manual', true],
+      ['chronograph', true],
+    ] as const
+  ).map(([model, tight = false]) => {
+    const bottom = model === 'dateSix'
+    const plate = dialBlank(root, dial.main, dial.seconds, bottom ? 'calendar' : model, bottom, tight)
+    if (model === 'calendar' || bottom) {
+      const surround = dateWindow(1.762, 1.231, bottom)
+      surround.holes.push(dateWindow(1.582, 1.075, bottom))
+      const frame = polishedEdge(extrude(plate, rhodium, surround, 0.042, 0.102, 0.042, 12, 5))
+      frame.position.z -= plate.position.z
+    }
+    return { model, tight, plate, adjust: reshape(plate.geometry, aperture) }
+  })
   const chapter = group(root)
   const fitChapter = chapterEdge(chapter, rhodium)
   const star = appliedMark(chapter, rhodium, 1.066, 0.157)
@@ -435,22 +458,22 @@ export function buildDial(
   root.add(hoursCounter)
   hoursCounter.position.x = counterX
   const hoursPrint = padPrint(hoursCounter, 7.15, -0.123, 768, (ctx) => {
-    ctx.font = '580 .862px Inter'
+    ctx.font = '580 1.08px Inter'
     for (let i = 0; i < 24; i++) {
       ctx.fillRect(-0.038, -3.372, 0.076, i % 2 === 0 ? 0.398 : 0.164)
       ctx.rotate(tau / 24)
     }
     for (const i of [0, 3, 6, 9])
-      ctx.fillText(String(i || 12), 2.39 * Math.sin((i * tau) / 12), -2.39 * Math.cos((i * tau) / 12))
+      ctx.fillText(String(i || 12), 2.2 * Math.sin((i * tau) / 12), -2.2 * Math.cos((i * tau) / 12))
   })
   const counterPrint = padPrint(counter, 7.15, -0.123, 768, (ctx) => {
-    ctx.font = '580 .864px Inter'
+    ctx.font = '580 1.08px Inter'
     for (let i = 0; i < 30; i++) {
       ctx.fillRect(-0.033, -3.372, 0.066, i % 5 === 0 ? 0.401 : 0.233)
       ctx.rotate(tau / 30)
     }
     for (const i of [0, 10, 20])
-      ctx.fillText(String(i || 30), 2.39 * Math.sin((i * tau) / 30), -2.39 * Math.cos((i * tau) / 30))
+      ctx.fillText(String(i || 30), 2.2 * Math.sin((i * tau) / 30), -2.2 * Math.cos((i * tau) / 30))
   })
   let model: Design['caliber'] = 'manual'
   let type: Design['typeface'] = 'classicType',
@@ -473,8 +496,8 @@ export function buildDial(
   const paleMetal = {
     ...accents,
     silver: [0.48, 0.54, 0.6],
-    gold: alloys.yellow.map((v) => v * 0.76),
-    pink: alloys.rose.map((v) => v * 0.76),
+    gold: alloys.yellow.map((v) => v * 0.83),
+    pink: alloys.rose.map((v) => v * 0.83),
   }
   const lettering = padPrint(chapter, 52, 0.009, 3072, (ctx) => {
     markings(ctx, brand, layout, rail, model, type, emblem, logo, form)
@@ -489,8 +512,8 @@ export function buildDial(
   }
   for (let i = 0; i < 12; i++) {
     const angle = (tau * i) / 12
-    const radius = i === 6 ? 0.534 : i % 3 === 0 ? 0.895 : 0.742
-    const r = i === 6 ? 14.31 : 13.89
+    const radius = i === 6 ? 0.58 : i % 3 === 0 ? 1.24 : 1.05
+    const r = i === 6 ? 14.31 : 13.6
     const dot = group(dots, r * Math.sin(angle), r * Math.cos(angle))
     roundMarker(dot, rhodium, lume, radius, 0.192)
   }
@@ -505,14 +528,14 @@ export function buildDial(
     stick.rotation.z = a
     cutIndex(wedge, rhodium, 0, i === 6 ? 13.944 : i % 3 ? 11.624 : 10.814, i % 3 ? 0.484 : 0.596, 0.065)
     if (i === 0) {
-      cutIndex(stick, rhodium, -0.32, 11.642, 0.148, 1)
-      cutIndex(stick, rhodium, 0.32, 11.642, 0.148, 1)
-    } else cutIndex(stick, rhodium, 0, i === 6 ? 13.947 : 11.84, 0.154, 1)
+      cutIndex(stick, rhodium, -0.38, 11.642, 0.21, 1)
+      cutIndex(stick, rhodium, 0.38, 11.642, 0.21, 1)
+    } else cutIndex(stick, rhodium, 0, i === 6 ? 13.947 : 11.84, 0.24, 1)
     if (i % 3 === 0 && i !== 6) continue
     const marker = group(summits)
     marker.rotation.z = a
     const foot = i === 6 ? 13.898 : 12.291
-    barMarker(marker, rhodium, lume, foot - 0.062, 14.881, 0.457, 0.164)
+    barMarker(marker, rhodium, lume, foot - 0.062, 14.881, 0.58, 0.164)
   }
   const shortSix = [bars, dots, wedges, sticks, summits].map(
     (part) => part.children[part === summits ? 4 : 6],
@@ -522,7 +545,7 @@ export function buildDial(
     if (full) {
       full.rotateZ(tau / 4)
       if (part === dots) {
-        full.position.set(0, -13.89, 0)
+        full.position.set(0, -13.6, 0)
       }
       part.add(full)
     }
@@ -545,7 +568,7 @@ export function buildDial(
       [4.421, -0.026],
       [4.414, -0.102],
       [4.383, registerHeight],
-      [registerRadius, registerHeight],
+      [registerSize, registerHeight],
     ],
     192,
   )
@@ -609,8 +632,8 @@ export function buildDial(
   pivotHead(seconds, pivot, 0.117, 0.159, 0.044)
   const hours = mount(layers.hoursHand)
   const minutes = mount(layers.minutesHand)
-  const hourHand = fittedHand(hours, rhodium, lume, 0.769, hourHeight)
-  const minuteHand = fittedHand(minutes, rhodium, lume, 0.548, minuteHeight)
+  const hourHand = fittedHand(hours, rhodium, lume, handWidths.hour, hourHeight)
+  const minuteHand = fittedHand(minutes, rhodium, lume, handWidths.minute, minuteHeight)
   const collet = group(hours, 0, 0, hourHeight)
   const cap = group(minutes, 0, 0, minuteHeight)
   ring(collet, rhodium, 0.817, 0.477, -0.162, 0.328, 0.038, 80)
@@ -658,9 +681,13 @@ export function buildDial(
             : 'sweep'
       form = outline(design.shape)
       const fit = openingScale(design.shape, design.size, model, design.bezel, design.dateAt)
+      const narrow = fit < 0.95
+      const tight = small && (chrono || narrow)
+      sub.scale.setScalar(tight ? tightRegister : 1)
+      seconds.scale.set(sub.scale.x, sub.scale.y, 1)
       for (const layer of [chapter, hours, minutes, center.hub, gmt]) layer.scale.set(fit, fit, 1)
       for (const blank of plates) {
-        blank.plate.visible = blank.model === kind
+        blank.plate.visible = blank.model === kind && blank.tight === tight
         if (blank.plate.visible) blank.adjust(form, Math.max(1, fit))
       }
       totalizer.visible = hoursCounter.visible = counter.visible = counterHand.visible = chrono
@@ -668,7 +695,7 @@ export function buildDial(
       gmt.visible = model === 'world'
       sub.visible = seconds.visible = small
       markers(model, indices, form, bottom, design.gem)
-      for (const marker of shortSix) if (marker) marker.visible = small
+      for (const marker of shortSix) if (marker) marker.visible = small && !narrow
       for (const marker of longSix) if (marker) marker.visible = !small && !bottom
       for (const set of [bars, dots, wedges, sticks]) {
         const three = set.children[set === dots ? 3 : 9]
@@ -685,13 +712,15 @@ export function buildDial(
       setPointer(chrono ? 'needle' : pointer)
       const label = inscription(design)
       star.visible = emblem === 'house' && !logo
-      star.position.set(0, model === 'world' ? 7.18 : 8.77, 0.003)
+      const mark = model === 'world' ? gmtMark : standardMark
+      star.position.set(0, mark.star, 0.003)
+      star.scale.set(mark.scale, mark.scale, 1)
       summits.visible = indices === 'summit'
       wedges.visible = indices === 'wedges'
       sticks.visible = indices === 'sticks'
       bars.visible = indices === 'batons'
       dots.visible = indices === 'dots'
-      const printKey = [label, indices, track, model, type, emblem, logo, form, bottom].join('|')
+      const printKey = [label, indices, track, model, type, emblem, logo, form, bottom, fit].join('|')
       if (lastPrint !== printKey) {
         lastPrint = printKey
         for (const { marker, angle, start } of markersToFit) {
@@ -707,7 +736,7 @@ export function buildDial(
           if (ctx) {
             ctx.save()
             ctx.clearRect(-26, -26, 52, 52)
-            markings(ctx, brand, layout, rail, model, type, emblem, logo, form, bottom)
+            markings(ctx, brand, layout, rail, model, type, emblem, logo, form, bottom, fit)
             ctx.restore()
             map.needsUpdate = true
           }
@@ -716,12 +745,12 @@ export function buildDial(
       const light = lightDial(finish)
       const subFinish = register === 'tonal' ? finish : light ? 'onyx' : 'ivory'
       const subLight = lightDial(subFinish)
-      fitChapter(form, track)
+      fitChapter(form, track, day && fit < 0.95 ? (bottom ? 30 : 15) : undefined)
       dial.change(finish, subFinish, form, fit, track)
       lettering.setDark(light)
       for (const ink of [scale, counterPrint, hoursPrint]) ink.setDark(subLight)
       polished.uniforms.tint.value.fromArray((light ? paleMetal : accents)[handMetal])
-      registerNeedle.uniforms.style.value = 0
+      registerNeedle.uniforms.style.value = 2
       if (register === 'tonal') registerNeedle.uniforms.tint.value.copy(polished.uniforms.tint.value)
       else registerNeedle.uniforms.tint.value.fromArray(subLight ? accents.ink : accents.silver)
       if (accentHand !== 'plainTip') {
@@ -739,7 +768,7 @@ export function buildDial(
         }
         return
       }
-      needle.uniforms.style.value = 0
+      needle.uniforms.style.value = 2
       needle.uniforms.tint.value.copy(polished.uniforms.tint.value)
     },
     update(time: Motion, timer: Chronograph) {

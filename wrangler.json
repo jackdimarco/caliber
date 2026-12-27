@@ -4,6 +4,7 @@
   "assets": {
     "directory": "./dist"
   },
+  "previews": {},
   "routes": [
     {
       "pattern": "caliberbench.com",

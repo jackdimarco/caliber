@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
+const tickSource = [
+  'Junghans wristwatch by balogrichard',
+  'https://freesound.org/people/balogrichard/sounds/853137/',
+  'CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/',
+].join('\n')
+
 const licenses = ['three', '@fontsource-variable/inter', '@fontsource/cormorant-garamond']
 
 export default defineConfig({
@@ -8,9 +14,10 @@ export default defineConfig({
     {
       name: 'asset-licenses',
       generateBundle() {
-        const source = licenses
+        const dependencies = licenses
           .map((id) => id + '\n' + readFileSync('node_modules/' + id + '/LICENSE', 'utf8'))
           .join('\n')
+        const source = [readFileSync('LICENSE', 'utf8'), tickSource, dependencies].join('\n\n')
         this.emitFile({ type: 'asset', fileName: 'licenses.txt', source })
       },
     },

@@ -4,6 +4,7 @@ import samples from './samples.webp'
 import { original, restore, storageKey, legacyKey, migrate } from './design.ts'
 import { builder } from './builder.ts'
 import { studio } from './studio.ts'
+import { showcase } from './showcase.ts'
 import { watchTicking } from './ticking.ts'
 import { wordmarkArt } from './wordmark.ts'
 
@@ -16,14 +17,43 @@ function el(selector: string) {
 function load() {
   try {
     const current = localStorage.getItem(storageKey)
-    return current === null ? migrate(localStorage.getItem(legacyKey)) : restore(current)
+    if (current !== null) return restore(current)
+    const legacy = localStorage.getItem(legacyKey)
+    return legacy === null ? undefined : migrate(legacy)
   } catch {
-    return { ...original }
+    return undefined
   }
 }
 
+function firstVisit() {
+  const hint = el('#gesture')
+  hint.hidden = false
+  const events = new AbortController()
+  function dismiss() {
+    hint.hidden = true
+    events.abort()
+  }
+  for (const event of ['pointerdown', 'wheel', 'keydown', 'hashchange'])
+    window.addEventListener(event, dismiss, { passive: true, signal: events.signal })
+  window.setTimeout(dismiss, 6500)
+}
+
+function showError(message: string, retrying = false) {
+  el('#loading img').hidden = true
+  el('#error p').textContent = message
+  el('#error').hidden = false
+  if (!retrying) el('#watch').setAttribute('aria-busy', 'false')
+}
+
 async function setup() {
-  const design = fromHash(location.hash) ?? load()
+  if (!getComputedStyle(document.body).getPropertyValue('--rail'))
+    throw new Error('Missing studio stylesheet')
+  if (!('showPopover' in HTMLElement.prototype)) {
+    showError('Update your browser to use the studio controls.')
+    return
+  }
+  const saved = fromHash(location.hash) ?? load()
+  const design = saved ?? { ...original }
   const canvas = el('#watch')
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Invalid canvas')
   const header = el('header')
@@ -34,11 +64,24 @@ async function setup() {
   letters.setAttribute('d', wordmarkArt.path)
   const main = el('main')
   const ticking = watchTicking(el('#ticking'))
+  let newVisit = !saved
+  let recovery = 0
   const watch = studio(canvas, ticking, (loading) => {
-    if (loading)
+    clearTimeout(recovery)
+    el('#loading img').hidden = false
+    el('#error').hidden = true
+    if (loading) {
       for (const menu of document.querySelectorAll<HTMLElement>(':popover-open')) menu.hidePopover()
+      recovery = window.setTimeout(() => {
+        showError('The graphics connection was interrupted. You can wait or reload.', true)
+      }, 8000)
+    }
     header.inert = main.inert = loading
     document.body.toggleAttribute('data-loading', loading)
+    if (!loading && newVisit) {
+      newVisit = false
+      firstVisit()
+    }
   })
   const settings = el('#settings')
   const lighting = el('#background')
@@ -53,8 +96,10 @@ async function setup() {
       settings.hidePopover()
   }
   const build = builder(design, watch, el)
+  const exitShowcase = showcase(watch, el)
   window.addEventListener('hashchange', () => {
-    build.open(fromHash(location.hash) ?? load())
+    exitShowcase()
+    build.open(fromHash(location.hash) ?? load() ?? original)
   })
   el('#reset').onclick = () => {
     settings.hidePopover()
@@ -69,25 +114,28 @@ async function setup() {
     build.center()
   }
   await Promise.all([artwork, watch.prepare()])
+  if (!sheet.naturalWidth) throw new Error('Missing component previews')
   watch.start()
 }
 
 const sheet = new Image()
-sheet.src = samples
+const previews = new Promise<void>((resolve) => {
+  sheet.onload = sheet.onerror = () => {
+    resolve()
+  }
+  sheet.src = samples
+})
 const artwork = Promise.allSettled([
-  sheet.decode(),
+  previews.then(() => sheet.decode()),
   ...Array.from(document.images, (image) => image.decode()),
 ])
 void Promise.allSettled([document.fonts.load('500 14px Inter'), document.fonts.load('500 14px Cormorant')])
   .then(setup)
   .catch((error: unknown) => {
     console.error(error)
-    el('#loading img').hidden = true
-    if (!(error instanceof Error && error.message.includes('WebGL')))
-      el('#error p').textContent = 'The studio couldn’t start. Please try reloading.'
-    el('#watch').setAttribute('aria-busy', 'false')
-    el('#error').hidden = false
-    el('#retry').onclick = () => {
-      location.reload()
-    }
+    showError(
+      error instanceof Error && error.message.includes('WebGL')
+        ? 'The watch needs WebGL 2. Check that hardware acceleration is enabled.'
+        : 'The studio couldn’t start. Please try reloading.',
+    )
   })

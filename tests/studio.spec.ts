@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { fitGroup } from '../src/sizing.ts'
 import { original, storageKey, type Design } from '../src/design.ts'
@@ -23,6 +24,10 @@ for (const mobile of [false, true]) {
     page,
   }) => {
     if (mobile) await page.setViewportSize({ width: 390, height: 844 })
+    if (mobile)
+      await page.addInitScript(() => {
+        HTMLImageElement.prototype.decode = () => Promise.reject(new DOMException('Decode interrupted'))
+      })
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.toDataURL = () => {
         performance.mark('canvas-encoded')
@@ -74,6 +79,7 @@ for (const mobile of [false, true]) {
     await expect(page.locator('header')).toBeVisible()
     await expect(page.locator('#designer')).toBeVisible()
     await expect(page.locator('#explode')).toBeVisible()
+    await expect(page.locator('#gesture')).toBeVisible({ visible: !mobile })
     expect(await page.evaluate(() => performance.getEntriesByName('watch-ready'))).toHaveLength(1)
     expect(await page.evaluate(() => performance.getEntriesByName('canvas-encoded'))).toHaveLength(0)
   })
@@ -86,6 +92,7 @@ test('the header and tab icon share an open sawtooth star', async ({ page }) => 
   await expect(page).toHaveTitle('Caliber')
   const brand = page.getByRole('img', { name: 'Caliber', exact: true })
   await expect(brand).toBeVisible()
+  await expect(brand.locator('svg')).toHaveCSS('overflow', 'visible')
   await expect(brand.locator('path')).toHaveAttribute('d', wordmarkArt.path)
   await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/icon.svg')
   const ivory = [247, 243, 232, 255]
@@ -429,17 +436,19 @@ async function frame(page: Page) {
 async function fractionChanged(page: Page, reference: Buffer) {
   return changedPixels(page, reference, await frame(page))
 }
-async function changedPixels(page: Page, reference: Buffer, current: Buffer) {
+async function changedPixels(page: Page, reference: Buffer, current: Buffer, fitViewport = false) {
   return page.evaluate(
-    async ([previous, next]) => {
+    async ([previous, next, fit]) => {
       const pixels = async (png: string) => {
         const image = new Image()
         image.src = 'data:image/png;base64,' + png
         await image.decode()
-        const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+        const width = fit ? innerWidth : image.width
+        const height = fit ? innerHeight : image.height
+        const ctx = new OffscreenCanvas(width, height).getContext('2d')
         if (!ctx) throw new Error('2D canvas unavailable')
-        ctx.drawImage(image, 0, 0)
-        return ctx.getImageData(0, 0, image.width, image.height).data
+        ctx.drawImage(image, 0, 0, width, height)
+        return ctx.getImageData(0, 0, width, height).data
       }
       const [a, b] = await Promise.all([pixels(previous), pixels(next)])
       let changed = 0
@@ -448,7 +457,7 @@ async function changedPixels(page: Page, reference: Buffer, current: Buffer) {
       }
       return changed / a.length
     },
-    [reference.toString('base64'), current.toString('base64')] as const,
+    [reference.toString('base64'), current.toString('base64'), fitViewport] as const,
   )
 }
 
@@ -1341,6 +1350,32 @@ test('an animated assembly seats every part, even when the user advances quickly
   await expect(watch).not.toHaveAttribute('data-installing')
   await expect(page.locator('#stage')).toHaveText('Edit watch')
 })
+test('a centered zoom keeps the dial lit between shadow updates', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 0, 12, 10, 8, 37))
+  await page.goto('/#watch=1&dial=ivory')
+  await ready(page)
+  const brightness = async () =>
+    page.evaluate(
+      async (png) => {
+        const dial = new Image()
+        dial.src = 'data:image/png;base64,' + png
+        await dial.decode()
+        const ctx = new OffscreenCanvas(240, 240).getContext('2d')
+        if (!ctx) throw new Error('Missing dial sample')
+        ctx.drawImage(dial, (240 - dial.width) / 2, (240 - dial.height) / 2)
+        const { data } = ctx.getImageData(0, 0, 240, 240)
+        return data.reduce((sum, channel, index) => (index % 4 === 1 ? sum + channel : sum), 0) / (240 * 240)
+      },
+      (await frame(page)).toString('base64'),
+    )
+  const before = await brightness()
+  await page.locator('#watch').evaluate((canvas) => {
+    for (let i = 0; i < 6; i++) canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }))
+  })
+  for (let i = 0; i < 6; i++) await waitForRender(page)
+  expect(Math.abs((await brightness()) - before)).toBeLessThan(12)
+})
+
 test('zooming out reveals the bracelet ends and reset restores the original framing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 0, 12, 10, 8, 34))
@@ -1611,6 +1646,35 @@ test('finishing a new watch reveals its back, returns to the dial and allows int
 
   await menu(page, 'center')
   await expect(page.locator('#watch')).not.toHaveAttribute('data-orbit', '')
+})
+
+test('showcase rotates a finished watch until a drag, zoom or pause takes over', async ({ page }) => {
+  await page.goto('/#watch=1&caliber=automatic')
+  await ready(page)
+  const enter = page.getByRole('button', { name: 'Showcase', exact: true })
+  const play = page.getByRole('button', { name: 'Play rotation' })
+  const pause = page.getByRole('button', { name: 'Pause rotation' })
+  const canvas = page.locator('#watch')
+  await enter.click()
+  await expect(page.locator('header')).toBeHidden()
+  await expect(page.locator('#explode')).toBeHidden()
+  await expect(pause).toBeVisible()
+  const initial = await frame(page)
+  await expect.poll(() => fractionChanged(page, initial)).toBeGreaterThan(0.1)
+  await dragWatch(page, 70, -15)
+  await expect(play).toBeVisible()
+  await play.click()
+  await expect(pause).toBeVisible()
+  await canvas.dispatchEvent('wheel', { deltaY: -65 })
+  await expect(play).toBeVisible()
+  await canvas.press('Space')
+  await pause.click()
+  await expect(play).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(enter).toBeFocused()
+  await expect(page.locator('#explode')).toBeVisible()
+  await edit(page, 'dial')
+  await expect(enter).toBeHidden()
 })
 
 test('rosettes, new profiles and strap options render with compatible controls', async ({ page }) => {
@@ -1976,6 +2040,33 @@ async function touchInput(page: Page) {
 
 test.describe('touch studio', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+  test('a showcase photo preserves the exploded watch and lighting without the controls', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/#watch=1&caliber=classicForm&dial=ivory')
+    await ready(page)
+    await background(page, 'linen')
+    const slider = page.locator('#explode')
+    await slider.press('PageUp')
+    await slider.press('PageUp')
+    await page.locator('#showcase').tap()
+    await expect(page.getByRole('button', { name: 'Play rotation' })).toBeVisible()
+    const shutter = page.getByRole('button', { name: 'Save photo' })
+    await expect(shutter).toBeInViewport({ ratio: 1 })
+    await waitForRender(page)
+    const clean = await page.screenshot({ style: '#show-controls { visibility: hidden }' })
+    const download = page.waitForEvent('download')
+    await shutter.tap()
+    const file = await download
+    expect(file.suggestedFilename()).toBe('Caliber.png')
+    const image = await readFile(await file.path())
+    expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([1183, 2560])
+    expect(await changedPixels(page, clean, image, true)).toBeLessThan(0.035)
+    await page.getByRole('button', { name: 'Exit showcase' }).tap()
+    await expect(slider).toHaveValue('20')
+    await expect(page.locator('body')).toHaveAttribute('data-surface', 'linen')
+  })
   test('tapping a lighting choice uncovers the watch on a small phone', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     await page.goto('/')
@@ -2631,4 +2722,42 @@ test('buckle choices focus the hardware, persist and return to the same watch vi
   await (await reveal(page, 'reef')).click()
   await tab.click()
   await expect(page.locator('[data-key=dress]')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('keyboard navigation stays on a visible control when storage is blocked', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('/')
+  await ready(page)
+  const stage = page.locator('#stage')
+  await expect(page.locator('#gesture')).toBeVisible()
+  await page.locator('#next').press('Enter')
+  await expect(page.locator('#gesture')).toBeHidden()
+  await page.locator('#back').press('Enter')
+  await expect(stage).toBeFocused()
+  await page.locator('#next').focus()
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Enter')
+  await expect(stage).toHaveAccessibleName('Edit watch')
+  await expect(stage).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-step=caliber] small')).toHaveText('CB–01 · Hand-wound')
+  await expect(page.locator('#steps small:visible')).toHaveCount(5)
+  await expect(page.locator('#steps')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await expect(stage).toHaveAccessibleName('Movement')
+  await expect(stage).toBeFocused()
+  await page.getByRole('button', { name: 'Done', exact: true }).press('Enter')
+  await expect(stage).toBeFocused()
+  await page.reload()
+  await ready(page)
+  await expect(stage).toHaveAccessibleName('Edit watch')
+  await expect(page.locator('#gesture')).toBeHidden()
 })

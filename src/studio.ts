@@ -17,6 +17,7 @@ import {
 } from 'three'
 import { driveState, oscillate, turnCrown } from './drive.ts'
 import { frameLoop, pixelBudget } from './rendering.ts'
+import { photograph } from './photograph.ts'
 import { alignUpright, turntable, twoFingerGesture } from './orbit.ts'
 import { running } from './power.ts'
 import { motion, tau, backDepth } from './mechanics.ts'
@@ -240,7 +241,8 @@ export function studio(
     const travel = (Math.max(fit.height, fit.width / camera.aspect) + spanWidth - 39) * previewScale
     return MathUtils.lerp(field, Math.max(field, travel), placement.framing)
   }
-  let animation: { from: Quaternion; to: Quaternion; start: number; showcase?: boolean } | undefined
+  let animation: { from: Quaternion; to: Quaternion; start: number; reveal?: boolean } | undefined
+  let showcase: { playing: boolean; pause(): void } | undefined
   function sizeBuffer(settled = false) {
     const scale = budget.scale(width, height, devicePixelRatio, touch, settled)
     const w = Math.max(1, Math.floor(width * scale)),
@@ -279,7 +281,8 @@ export function studio(
     const field = span() / zoom
     camera.fov = MathUtils.radToDeg(2 * Math.atan(field / (2 * camera.position.z)))
     camera.updateProjectionMatrix()
-    pivot.position.set(pan.x, pan.y + field * offset, 0)
+    camera.position.x = -pan.x
+    camera.position.y = -pan.y - field * offset
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   function orient(to: Quaternion) {
@@ -336,7 +339,7 @@ export function studio(
   function reveal() {
     if (stage !== 'complete' || reduced.matches) return
     preset(true)
-    animation = { from: pivot.quaternion.clone(), to: front, start: performance.now(), showcase: true }
+    animation = { from: pivot.quaternion.clone(), to: front, start: performance.now(), reveal: true }
   }
   function explode(amount: number) {
     if (amount === exploded) return
@@ -497,8 +500,9 @@ export function studio(
     targetPan.clampLength(0, Math.min(23, Math.max(0, (targetZoom - 1) * 32)))
   }
   function magnify(next: number, x = 0, y = 0) {
+    showcase?.pause()
     invalidate(false)
-    if (animation?.showcase) animation = undefined
+    if (animation?.reveal) animation = undefined
     const old = targetZoom
     const wide =
       band.visible && !exploded && next < 0.58
@@ -513,6 +517,7 @@ export function studio(
     limitPan()
   }
   function moveView(dx: number, dy: number) {
+    showcase?.pause()
     const scale = span() / (height * targetZoom)
     const offset = inspection?.offset ?? targetPan
     offset.x += dx * scale
@@ -522,6 +527,7 @@ export function studio(
     invalidate(false)
   }
   function rotate(dx: number, dy: number, roll?: number) {
+    showcase?.pause()
     invalidate(false)
     animation = undefined
     canvas.toggleAttribute('data-orbit', true)
@@ -571,7 +577,7 @@ export function studio(
     return Math.atan2(p.x, p.y)
   }
   function hit(event: Press): Control | undefined {
-    if (exploded || placement || swap || event.button > 0 || event.shiftKey) return
+    if (showcase || exploded || placement || swap || event.button > 0 || event.shiftKey) return
     point(event)
     if (layers.stem.visible && Math.abs(forward.clone().applyQuaternion(pivot.quaternion).z) > 0.32) {
       knob.getWorldPosition(crownCenter)
@@ -794,12 +800,13 @@ export function studio(
     if (contextLost || document.hidden || revealFrame) return 'still'
     const indicators = snapshot ? frozenTimer : timer.mechanism(now, reduced.matches)
     const press = !snapshot && !reduced.matches && timer.actuating(now)
+    const spinning = showcase?.playing
     if (dirty || animation || placement || swap || press || smooth()) lastInput = now
     const resting = touch && now - lastInput > 1250 && !snapshot
     if (!resting && continuous) budget.sample(now - previous)
     const time = snapshot ?? running(new Date(), drive, model)
     const updateShadows =
-      dirty || !!animation || !!placement || !!swap || press || timer.running() || !pan.equals(targetPan)
+      dirty || !!spinning || !!animation || !!placement || !!swap || press || timer.running()
     if (placement) {
       const t = MathUtils.clamp((now - placement.start) / duration[placement.part], 0, 1)
       placePart(t)
@@ -814,14 +821,14 @@ export function studio(
       if (t === 1) finishPlacement()
     }
     if (animation) {
-      const t = animation.showcase
+      const t = animation.reveal
         ? MathUtils.clamp((now - animation.start) / 4560, 0, 1)
         : reduced.matches
           ? 1
           : MathUtils.clamp((now - animation.start) / 620, 0, 1)
       const smooth = t * t * (3 - 2 * t)
       pivot.quaternion.slerpQuaternions(animation.from, animation.to, smooth)
-      if (animation.showcase) {
+      if (animation.reveal) {
         const arc = Math.sin(t * Math.PI)
         const spin = tau * (smooth + 0.059 * Math.sin(t * tau) * arc ** 2)
         pivot.quaternion.multiply(
@@ -834,6 +841,10 @@ export function studio(
       if (t === 1) animation = undefined
     }
     const dt = MathUtils.clamp((now - previous) / 1000, 0, 0.05)
+    if (spinning) {
+      const facing = forward.clone().applyQuaternion(pivot.quaternion).z
+      orbit.turn(dt * (0.44 - 0.28 * facing * facing), 0)
+    }
     zoom = reduced.matches ? targetZoom : MathUtils.damp(zoom, targetZoom, 12, dt)
     if (winding(model) !== 'manual' && !snapshot) {
       gravity.set(0, -1, 0).applyQuaternion(inverse.copy(pivot.quaternion).invert())
@@ -860,6 +871,7 @@ export function studio(
     if (ready && !snapshot) ticking.update(time.local, zoom, facing)
     continuous = !!(
       press ||
+      spinning ||
       animation ||
       placement ||
       swap ||
@@ -930,6 +942,22 @@ export function studio(
     resume()
   })
   return {
+    showcase(next: typeof showcase) {
+      if (showcase === next) {
+        invalidate(false)
+        return
+      }
+      showcase = next
+      animation = undefined
+      canvas.style.cursor = ''
+      control = undefined
+      resize()
+      project()
+    },
+    photograph() {
+      if (!showcase || !ready || contextLost) throw new Error('The watch is not ready')
+      return photograph(renderer, scene, camera, environment, touch)
+    },
     preset,
     showBuckle,
     replace,

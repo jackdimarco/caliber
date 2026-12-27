@@ -100,10 +100,7 @@ export function separation(stage: Stage, amount: number, model: Caliber = 'sweep
   }
 }
 
-export function seatTimes(part: Installation, model: Caliber) {
-  if (part === 'dial') return [0.96]
-  if (part === 'metal') return [0.56, 0.74, 0.97]
-  if (part === 'strap') return [0.506, 0.971]
+export function handSeatTimes(model: Caliber) {
   const { lower, sweep } = handOrder(model)
   if (!lower && !sweep) return [0.48, 0.94]
   return lower && sweep ? [0.25, 0.48, 0.71, 0.94] : [0.36, 0.65, 0.94]
@@ -113,7 +110,7 @@ export function offsets(part: Installation, t: number, model: Caliber = 'sweep')
   const shell = part === 'metal' ? press(t, 0.19, 0.56, 14, 0.58) : 0
   const cover = part === 'metal' ? -press(t, 0.75, 0.97, 11, 0.48) : 0
   const { lower, sweep } = handOrder(model)
-  const seats = seatTimes('hands', model)
+  const seats = handSeatTimes(model)
   function setHand(index: number, height: number) {
     const end = seats[index]
     if (part !== 'hands' || !end) return 0

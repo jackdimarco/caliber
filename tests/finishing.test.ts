@@ -61,8 +61,8 @@ void test('the dial, crown and clasp share a flat sawtooth star with an open dia
         assert.ok(exposed(0.38, 0.92) && exposed(0.92, 0.38))
         assert.ok(!exposed(0.41, 0.92) && !exposed(0.92, 0.41))
         assert.ok(!exposed(0.22, 0.84) && !exposed(0.84, 0.22) && !exposed(0.54, 0.54))
-        assert.ok(!exposed(0.14, 0.14) && !exposed(0.28, 0.01))
-        assert.ok(exposed(0.16, 0.16) && exposed(0.01, 0.35))
+        assert.ok(!exposed(0.19, 0.19) && !exposed(0.38, 0.01) && !exposed(0.01, 0.38))
+        assert.ok(exposed(0.21, 0.21) && exposed(0.05, 0.41) && exposed(0.41, 0.05))
       }
     }
     const positions = star.geometry.getAttribute('position')
@@ -77,14 +77,14 @@ void test('the dial, crown and clasp share a flat sawtooth star with an open dia
 
 void test('link faces meet polished shoulders on a closed mesh with rounded crowns', () => {
   const metal = new MeshBasicMaterial({ side: DoubleSide })
-  for (const [width, pitch, polish, bead] of [
-    [8.48, 5.92, true, false],
-    [1.324, 4.83, true, false],
-    [2.26, 3.75, false, true],
-    [2.357, 2.552, true, false],
-    [17.3, 14, false, false],
+  for (const [width, pitch, profile] of [
+    [8.48, 5.92, 'barrel'],
+    [1.324, 4.83, 'rail'],
+    [2.26, 3.75, 'bead'],
+    [2.357, 2.552, 'cushion'],
+    [17.3, 14, 'cover'],
   ] as const) {
-    const geo = linkGeometry(width, pitch, polish, bead)
+    const geo = linkGeometry(width, pitch, profile)
     const normals = geo.getAttribute('normal')
     const vertices = geo.getAttribute('position')
     assert.equal(vertices.count, normals.count)
@@ -136,7 +136,7 @@ void test('finishing rounds just the corner and retains the adjoining flats', ()
 
 void test('the reflection pass uses each face group and the current alloy', () => {
   const finishes = caseMaterials()
-  const link = new Mesh(linkGeometry(5.76, 5.92, false, false), [finishes.linear, finishes.accent])
+  const link = new Mesh(linkGeometry(5.76, 5.92, 'shoulder'), [finishes.linear, finishes.accent])
   const [face, edge] = link.geometry.groups
   finishes.change({ ...original, metal: 'steel', accent: 'sun' })
   const base = reflectedFinish(link, face),

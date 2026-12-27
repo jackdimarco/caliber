@@ -17,6 +17,8 @@ import {
 } from './geometry.ts'
 import type { Point, Vertex } from './geometry.ts'
 
+export const handWidths = { hour: 0.98, minute: 0.72 } as const
+
 export function handLengths({ indices, track, caliber }: Pick<Design, 'indices' | 'track' | 'caliber'>) {
   const innerScale = indices === 'field' || caliber === 'world'
   const numerals = [
@@ -199,6 +201,14 @@ export function fittedHand(parent: Group, metal: Material, lume: Material, width
   }
 }
 
+// Hands that carry luminous paint are wider than plain dress hands.
+const broad: Partial<Record<Design['hands'], number>> = {
+  sword: 1.2,
+  pencil: 1.3,
+  openwork: 1.14,
+  arrow: 1.1,
+}
+
 export function hand(
   parent: Group,
   mat: Material,
@@ -209,6 +219,7 @@ export function hand(
   style: Design['hands'],
 ) {
   const axis = group(parent, 0, 0, z)
+  width *= broad[style] ?? 1
   const tail = length > 12 ? -1.53 : -1.26
   const outline: Point[] = []
   const radius = width * 1.24
@@ -388,8 +399,8 @@ export function secondsPointers(parent: Group, mat: Material, lume: Material) {
     polygon([
       [-0.095, -1.112],
       [0.095, -1.112],
-      [0.041, 4.1],
-      [-0.041, 4.1],
+      [0.058, 4.1],
+      [-0.058, 4.1],
     ]),
     0,
     0.045,
@@ -422,8 +433,8 @@ export function secondsPointers(parent: Group, mat: Material, lume: Material) {
     polygon([
       [-0.139, -0.957],
       [0.139, -0.957],
-      [0.059, 4.16],
-      [-0.059, 4.16],
+      [0.068, 4.16],
+      [-0.068, 4.16],
     ]),
     0,
     0.049,
@@ -496,17 +507,17 @@ export function centralHands(
             [0.095, 6.14],
             [0.734, 7.12],
             [0.096, 8.08],
-            [0.034, 15.86],
-            [-0.038, 15.86],
+            [0.074, 15.86],
+            [-0.074, 15.86],
             [-0.109, 8.035],
             [0.451, 7.12],
             [-0.12, 6.23],
           ])
         : polygon([
-            [-0.128, tail],
-            [0.128, tail],
-            [0.045, 15.86],
-            [-0.045, 15.86],
+            [-0.165, tail],
+            [0.165, tail],
+            [0.082, 15.86],
+            [-0.082, 15.86],
           ])
     extrude(axis, style === 'pip' ? shaft : mat, blade, -0.021, 0.047, 0.014, 12, 3)
     if (style === 'compassTip') {
@@ -541,10 +552,10 @@ export function centralHands(
         axis,
         mat,
         polygon([
-          [-0.089, 10.223],
-          [0.089, 10.223],
-          [0.045, 15.865],
-          [-0.045, 15.865],
+          [-0.118, 10.223],
+          [0.118, 10.223],
+          [0.082, 15.865],
+          [-0.082, 15.865],
         ]),
         0.04,
         0.013,

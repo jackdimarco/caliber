@@ -108,6 +108,10 @@ void main(){
   float pane=dot(card.xy,vec2(-.727,.687));
   float line=band(pane,.848,.007,.011+spread)*smoothstep(.48,.975,pane+card.x*.095);
   float penumbra=band(pane,.914,.029,.067+spread);
+  float horizon=pane-.18*card.x;
+  float feather=smoothstep(.63,.92,horizon);
+  float reflection=band(horizon,.81,.038,.061+spread);
+  float rimArc=band(ratio,.956,.0031,.0046+fwidth(ratio));
   vec3 strip=vec3(.89,.954,1.)*panel+vec3(.39,.58,1.)*ghost*.216;
   strip+=fade*(vec3(.91,.92,.98)*(.51*fill+.094*border)+vec3(.63,.853,1.)*(.348*line+.69*penumbra));
   vec3 scatter=mix(reflectivity,vec3(dot(reflectivity,vec3(.24,.55,.21))),.48);
@@ -116,6 +120,10 @@ void main(){
   float lip=rear*bevel*sqrt(roll)*(.26+.74*depth);
   vec3 energy=scatter*(light*light*.202+rear*strip*3.57);
   energy+=lip*vec3(.062,.108,.177)*(.41*light+.72*bevelLight);
+  vec3 cool=vec3(.57,.765,1.);
+  float glint=band(horizon,.785,.005,.014+spread);
+  energy+=fade*rear*cool*(.011*feather+.006*reflection+.003*glint)*smoothstep(.21,.96,ratio);
+  rimLight+=cool*rimArc*(.092+.21*feather)*(.4+.6*light);
   vec3 absorption=exp(-vec3(.031,.018,.009)*path*(.16+1.91*rim));
   vec3 transmission=absorption*(1.-reflectivity)*(1.-.18*rim-.012*(1.-facing));
   vec3 result=sqrt(max(vec3(0.),face.rgb*face.rgb*transmission+energy*sq(rig.y)));
@@ -194,8 +202,8 @@ export function glazing(root: Group, back: Group) {
   }
   const lenses = {
     low: front(0, 2.29, 0.114, 0),
-    dome: front(1.12, 2.26, 0.29, 1),
-    box: front(0.4, 3.02, 0.783, 2),
+    dome: front(1.45, 2.4, 0.29, 1),
+    box: front(0.62, 4.1, 0.9, 2),
   }
   const rear = lens(
     back,

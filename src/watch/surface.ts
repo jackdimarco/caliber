@@ -18,6 +18,7 @@ import {
   keyTransform,
   keyDepth,
   keyStrength,
+  localLight,
 } from './occlusion.ts'
 import { solidMaterials } from './geometry.ts'
 import { outlineMetric, profiles } from './outline.ts'
@@ -45,12 +46,19 @@ export const bounce = { value: new Vector3(1, 1, 1) }
 const grain = grainTexture()
 export const lift = { value: 0 }
 const vertexShader = `
+#ifdef STRAP
+attribute vec4 pattern;
+varying vec4 layoutUV;
+#endif
 varying vec3 p, eye, n, right, up, point;
 varying vec2 st;
 varying vec3 sunPoint;
 uniform mat4 keyTransform;
 uniform mat4 depthTransform;
 void main(){
+  #ifdef STRAP
+    layoutUV = pattern;
+  #endif
   p = position;
   st = uv;
   sunPoint = .5+.5*(keyTransform*modelMatrix*vec4(position,1.)).xyz;
@@ -87,16 +95,18 @@ uniform sampler2D depthMap;
 uniform vec2 depthSpan;
 uniform highp sampler2DShadow keyDepth;
 uniform float keyStrength;
+uniform bool localLight;
 vec2 samplingAxis(){
   float angle=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   return vec2(cos(angle),sin(angle));
 }
 float visibility(float scale,int samples){
-  float strength=keyStrength*(1.-smoothstep(.0,.48,lift))*(1.-smoothstep(17.1,22.4,length((point.xy-.5)*depthSpan)));
+  float strength=localLight?1.-smoothstep(.405,.478,max(abs(sunPoint.x-.5),abs(sunPoint.y-.5))):keyStrength*(1.-smoothstep(.0,.48,lift))*(1.-smoothstep(17.1,22.4,length((point.xy-.5)*depthSpan)));
   if(strength<=.001||max(abs(sunPoint.x-.5),abs(sunPoint.y-.5))>.478)return 1.;
   vec3 normal=(keyTransform*vec4(normalize(n),0.)).xyz*vec3(21.,21.,70.);
   vec2 gradient=-normal.xy*sign(normal.z)/max(abs(normal.z),.28);
   float bias=.017+.015*length(gradient);
+  if(localLight) scale=.94+.85*scale;
   float total=0.;
   vec2 direction=samplingAxis();
   for(int i=0;i<samples;i++){
@@ -108,12 +118,12 @@ float visibility(float scale,int samples){
   return 1.-strength*.454*(1.-total/float(samples));
 }
 float contact(){
-  if(max(abs(point.x-.5),abs(point.y-.5))>.48) return 1.;
+  if(max(abs(point.x-.5),abs(point.y-.5))>.48 || abs(point.z-.5)>.5) return 1.;
   vec2 offset=samplingAxis();
   float amount=0.;
   vec3 viewNormal=(depthTransform*vec4(normalize(n),0.)).xyz*vec3(depthSpan,140.);
   vec2 gradient=-viewNormal.xy*viewNormal.z/max(.325,viewNormal.z*viewNormal.z);
-  float outside=smoothstep(16.94,18.71,length((point.xy-.5)*depthSpan));
+  float outside=localLight?0.:smoothstep(16.94,18.71,length((point.xy-.5)*depthSpan));
   float grazing=1.-smoothstep(.07,.65,abs(viewNormal.z));
   float angle=.294*outside+mix(.36,.147,max(grazing,outside))*offset.x;
   offset=vec2(cos(angle),sin(angle));
@@ -124,7 +134,9 @@ float contact(){
     float z = (point.z-textureLod(depthMap,point.xy+delta/depthSpan,0.).r)*140.;
     z+=dot(gradient,delta)*.85;
     float weight=(1.-outside*.36*smoothstep(.66,2.75,z))*(1.24-.5*u);
-    amount+=weight*smoothstep(.022+.116*radius,.073+.64*radius,z)*(1.-lift*smoothstep(.84,5.4,z));
+    float occluded=smoothstep(.022+.116*radius,.073+.64*radius,z);
+    if(localLight) weight*=1.-smoothstep(1.6,4.9,z);
+    amount+=weight*occluded*(1.-lift*smoothstep(.84,5.4,z));
     offset=mat2(-.7374,.6755,-.6755,-.7374)*offset;
   }
   float strength = 1.-smoothstep(.405,.48,max(abs(point.x-.5),abs(point.y-.5)));
@@ -169,6 +181,7 @@ function surface(fragment: string, tint: number[], style = 0, optical = false) {
     keyTransform,
     keyDepth,
     keyStrength,
+    localLight,
     lift,
     style: { value: style },
   }
@@ -283,7 +296,7 @@ vec3 returnLight(vec2 uv,vec3 ray,vec3 scale){
   return paint*mix(.296+.073*rig.z,.42*fill+.598*lighting,facing);
 }
 vec3 reflectedMetal(vec3 incoming,vec3 paint,vec3 ray,vec3 normal,float rough){
-  if(lift>=.24||max(abs(point.x-.5),abs(point.y-.5))>.445)return incoming;
+  if(lift>=.24||max(abs(point.x-.5),abs(point.y-.5))>.445||abs(point.z-.5)>.5)return incoming;
   vec3 scale=vec3(depthSpan,-140.);
   vec3 stepRay=.5*mat3(depthTransform)*ray;
   vec3 bias=.5*mat3(depthTransform)*normal*.026;
@@ -397,6 +410,15 @@ const alloy =
   secondaryLight +
   `
 uniform float style;
+#ifdef CASE_METAL
+uniform bool bracelet;
+#endif
+vec3 warmShade(vec3 paint,float value){
+  float warmth=smoothstep(.12,.34,paint.r-paint.b);
+  float peak=max(paint.r,max(paint.g,paint.b));
+  float depth=1.+warmth*(1.05*(1.-smoothstep(.12,.92,value))-.06*smoothstep(.82,1.2,value));
+  return peak*pow(max(paint,vec3(.001))/peak,vec3(depth));
+}
 void main(){
   vec3 N = normalize(n) * (gl_FrontFacing ? 1. : -1.);
   vec3 V = normalize(eye);
@@ -405,7 +427,11 @@ void main(){
     N=normalize(N+.24*(p.x*normalize(right)+p.y*normalize(up)));
   }
 #endif
+#ifdef BLADE
+  vec3 R = normalize(reflect(-V,N)-vec3(eye.xy*.0165,0.));
+#else
   vec3 R = normalize(reflect(-V,N)-vec3(eye.xy*.0095,0.));
+#endif
   vec3 L = keyRay(normalize(vec3(-.45,.65,.65)));
   float lambert = dot(N,L)*.5+.5;
   float radius = length(p.xy);
@@ -419,7 +445,12 @@ void main(){
 #ifdef CASE_METAL
     if(style==2.){
       vec2 uv=mix(vec2(p.z,p.x+p.y),p.xy,smoothstep(.56,.88,axial));
+      if(bracelet)uv+=st;
       float hair=noiseAt(uv*vec2(.194,.0038))+.52*noiseAt(uv*vec2(.062,.0048));
+      if(bracelet){
+        float stroke=noiseAt(uv*vec2(.118,.0014)+.00024*uv.y);
+        hair=.48*hair+.38*stroke+.24*noiseAt(uv*vec2(.241,.0028));
+      }
       brush=.219*hair+.058*noiseAt(uv*.098);
       vec3 along=normalize(up-N*dot(N,up)+.0001);
       vec3 across=normalize(cross(N,along));
@@ -430,7 +461,8 @@ void main(){
       float core=exp(-sq(grainAxis*14.2)-sq(acrossAxis*3.12));
       float reflected=exp(-sq(dot(normalize(V+keyRay(vec3(.72,-.43,.55))),along)*9.1));
       brush+=max(.0,dot(N,L))*(lobe*(.244+.185*hair)+core*(.21+.146*hair))+.046*reflected;
-      diffuse=.423;
+      if(bracelet)brush*=.89;
+      diffuse=bracelet?.388:.423;
       R=normalize(R-along*dot(along,R)*.17+across*.035*hair);
     }
 #elif defined(MACHINED)
@@ -572,6 +604,7 @@ void main(){
   float titanium=(1.-smoothstep(.01,.12,abs(tint.r-.72)))*(1.-smoothstep(.04,.12,abs(tint.b-.70)));
   if(style==9.||style==0.||style==2.||style==1.){
     vec2 uv=mix(vec2(p.z,radius+atan(p.y,p.x)*2.4),p.xy,smoothstep(.43,.84,axial));
+    if(bracelet)uv+=st;
     float grainLine=noiseAt(uv*vec2(.217,.0042));
     float textureFine=noiseAt(uv*.15);
     float buff=noiseAt(uv*vec2(.04,.002));
@@ -613,6 +646,15 @@ void main(){
       value=value*(.892-.241*flag)+plate+.025+(.08+.16*feather)*edgeCard*(1.-diffuse);
       value+=.036*feather*(1.-smoothstep(.12,.69,value));
       value+=.029*pow(max(.0,1.-abs(dot(N,V))),2.);
+      if(bracelet){
+        brush*=1.-.36*polish;
+        float horizon=dir.y-.28*dir.x;
+        float rail=band(horizon,.33,.047,.046+blur);
+        float shadow=band(horizon,.19,.061,.085+blur);
+        float contrast=.42+.58*polish;
+        value+=mask*contrast*(.17*rail-.14*shadow);
+        value-=.24*max(0.,value-.81);
+      }
     }
     value=mix(value,.29+.51*lambert,.26*titanium);
     value+=.07*satin*pow(max(0.,dot(N,normalize(L+V))),38.);
@@ -646,16 +688,69 @@ void main(){
     float polish=1.-smoothstep(.018,.147,length(fwidth(p.xy)));
     float lap=noiseAt(p.xy*vec2(.128,.0026))+.45*noiseAt(p.xy*vec2(.294,.009));
     value+=stroke*(.102*feather-.058+.086*polish*lap);
-    float excess=max(0.,value-.64);
-    value=min(value,.64)+excess/(1.+2.32*excess);
+    vec3 near=normalize(dir-vec3(eye.xy*.021,0.));
+    float overhead=smoothstep(-.42,.58,near.y-.46*near.x);
+    float flag=band(near.y-.46*near.x,.045,.05,.052+aa);
+    value=value*(.7+.44*overhead)-.17*flag*(1.-.5*plane)+.1*overhead*glint;
+    float excess=max(0.,value-.78);
+    value=min(value,.78)+excess/(1.+1.7*excess);
     value+=stroke*(.056*polish*lap-.057*(1.-feather));
+    vec3 facetRay=roomRay(normalize(R-vec3(eye.xy*.038,0.)));
+    float sweep=dot(facetRay.xy,vec2(-.719,.695));
+    float keyShape=band(sweep,.385,.148,.089+aa);
+    float cutLine=band(sweep,.606,.035,.036+aa);
+    float edgeGlow=band(sweep,-.31,.072,.071+aa);
+    float streak=.26*keyShape+.19*cutLine+.31*edgeGlow;
+    float coolEdge=smoothstep(.21,.92,facetRay.z);
+    value+=streak*coolEdge*(.38+.62*facet)+.045*lap*polish;
+    value+=.063*(1.-stroke)*(.47+.53*overhead);
+    float tilt=dot(normalize(up),keyRay(vec3(-.53,.85,0.)));
+    float line=dot(roomRay(-eye).xy,vec2(-.858,.514))*.061+.17*tilt+.25*bevelLight;
+    float panel=band(line,.41,.095,.096+.53*aa);
+    float divider=band(line,.56,.059,.061+.35*aa);
+    float gloss=mix(.83,1.02,smoothstep(-.47,.63,line));
+    value*=gloss-.14*divider;
+    value+=facet*(.335*panel+.117*band(line,-.326,.086,.057+aa))*smoothstep(.36,1.21,abs(p.y));
+    value+=.039*lap;
+  }
+#endif
+#ifdef CASE_METAL
+  if(style==1.||style==2.||style==9.){
+    float polished=style==9.?1.:0.;
+    float macro=localLight?1.:0.;
+    vec3 r=roomRay(normalize(R-vec3(eye.xy*.009,0.)));
+    float axis=dot(r.xy,vec2(.827,.562));
+    float softness=.056+.113*diffuse+min(.19,length(fwidth(r))*.55);
+    float field=smoothstep(-.11,.61,r.z);
+    float silk=band(axis,.118,.292,.122+softness);
+    float shade=band(axis,-.278,.135,.063+softness);
+    float roll=smoothstep(-.67,.42,axis);
+    float slit=band(axis,-.076,.051,.025+softness);
+    float contrast=.50+.50*macro;
+    value=mix(value,value*(.79+.195*roll-.31*shade)+.105*silk+.196*slit,field*contrast);
+    float peak=max(0.,value-.62);
+    float shoulder=.41+.13*polished;
+    value=mix(value,min(.62,value)+shoulder*(1.-exp(-peak/shoulder)),.32+.62*macro);
+    vec2 tool=mix(vec2(p.z,p.x+p.y),p.xy,smoothstep(.47,.89,axial));
+    if(bracelet)tool+=st;
+    float grain=noiseAt(tool*vec2(.118,.0022))+.52*noiseAt(tool*vec2(.047,.00071));
+    float tooth=noiseAt(tool*.126)+.4*noiseAt(tool*.048);
+    float depth=1.-smoothstep(.04,.143,length(fwidth(tool)));
+    value+=depth*(.032+.05*macro)*(grain*(1.-.71*polished)+.43*tooth)*(.42+min(1.,value));
   }
 #endif
   float edge = pow(max(0.,1.-abs(dot(N,V))),5.);
   vec3 light=mix(vec3(.981,.995,1.006),vec3(1.041,1.,.967),.5+.5*R.x);
   float reflectedFloor=smoothstep(.06,.83,-R.z-.29*R.y);
   light*=mix(vec3(1.),bounce,reflectedFloor*(1.-.43*diffuse));
-  vec3 reflectance=mix(tint,vec3(1.),edge);
+#ifdef CASE_METAL
+  if(style==9.||style==0.)value=max(0.,value+.36*(smoothstep(.1,.86,value)-.03-value)*(1.-smoothstep(.9,1.3,value)));
+#endif
+  vec3 reflectance=mix(warmShade(tint,value),vec3(1.),edge);
+#ifdef CASE_METAL
+  vec3 reflectedSky=mix(vec3(.885,.951,1.058),vec3(1.033,1.,.948),smoothstep(-.68,.63,roomRay(R).y-.18*R.x));
+  light*=mix(vec3(1.),reflectedSky,(1.-smoothstep(.55,1.16,value))*(.74-.3*diffuse));
+#endif
   vec3 color=reflectance*value*light;
   color+=.181*max(0.,value-.93)+edge*.112;
   color+=bounce*reflectedFloor*.054*(1.-smoothstep(.19,.77,value));
@@ -743,10 +838,11 @@ void main(){
   [1, 0.991, 0.909],
 ).mat
 
-export function metal(tint = [0.97, 0.985, 1], finish = 0) {
+export function metal(tint = [0.97, 0.985, 1], finish = 0, bracelet = false) {
   const result = surface(alloy, tint, finish)
   const family =
     finish === 15 ? 'BLADE' : finish >= 3 && finish <= 10 && finish !== 9 ? 'MACHINED' : 'CASE_METAL'
+  result.mat.uniforms.bracelet = { value: bracelet }
   result.mat.defines[family] = 1
   solidMaterials.add(result.mat)
   return result
@@ -810,19 +906,26 @@ export function caseMaterials() {
   const rehaut = surface(innerRim, alloys.steel)
   const enamel = new Vector3()
   rehaut.mat.uniforms.enamel = { value: enamel }
-  const accent = metal(undefined, 9),
-    satinAccent = metal(undefined, 2),
+  const accent = metal(undefined, 9, true),
+    satinAccent = metal(undefined, 2, true),
+    satinLink = metal(undefined, 2, true),
+    polishedLink = metal(undefined, 9, true),
     mirror = metal(undefined, 9),
+    etch = metal(undefined, 2),
     brushed = metal(undefined, 1),
     linear = metal(undefined, 2)
   return {
     rehaut: rehaut.mat,
     accent: accent.mat,
     satinAccent: satinAccent.mat,
+    satinLink: satinLink.mat,
+    polishedLink: polishedLink.mat,
+    etch: etch.mat,
     mirror: mirror.mat,
     brushed: brushed.mat,
     linear: linear.mat,
     change({ metal: key, bridge, accent: inlay, machining, screw, rotor, dial }: Design) {
+      etch.uniforms.tint.value.fromArray(alloys[key]).multiplyScalar(0.52)
       enamel.fromArray(finishes[dial].rgb)
       striped.uniforms.style.value = { stripes: 3, pearl: 4, rays: 6, frost: 7 }[machining]
       screwMetal.uniforms.tint.value.fromArray(screwColors[screw])
@@ -837,7 +940,8 @@ export function caseMaterials() {
       accent.uniforms.tint.value.fromArray(color[inlay])
       satinAccent.uniforms.tint.value.fromArray(color[inlay])
       striped.uniforms.tint.value.fromArray(plating[bridge])
-      for (const m of [mirror, brushed, linear, rehaut]) m.uniforms.tint.value.fromArray(alloys[key])
+      for (const m of [mirror, brushed, linear, rehaut, satinLink, polishedLink])
+        m.uniforms.tint.value.fromArray(alloys[key])
     },
   }
 }

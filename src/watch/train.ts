@@ -1,7 +1,7 @@
 import { spiral } from '../power.ts'
 import { component, identify } from './component.ts'
 import { Mesh, MeshBasicMaterial, Path, Shape } from 'three'
-import type { Group, Material } from 'three'
+import type { Group, Material, Object3D } from 'three'
 import {
   escapement,
   pivot,
@@ -229,6 +229,7 @@ export function balanceWheel(root: Group, springRoot = root, rollerRoot = root, 
     swing(angle: number, gauge = 1) {
       axis.rotation.z = weights.rotation.z = angle
       roller.rotation.z = angle + forkAxis
+      for (let part: Object3D | null = springRoot; part; part = part.parent) if (!part.visible) return
       wind(angle, gauge)
     },
   }

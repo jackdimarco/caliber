@@ -4,12 +4,13 @@ import { tau } from '../mechanics.ts'
 import { geometry, lathe, place } from './geometry.ts'
 import { offset, reshape } from './outline.ts'
 
-function beadTrack(form: Outline) {
+function beadTrack(form: Outline, omit?: number) {
   const positions: number[] = [],
     normals: number[] = [],
     triangles: number[] = []
   const sides = 16
   for (let minute = 0; minute < 60; minute++) {
+    if (minute === omit) continue
     const a = (tau * minute) / 60
     const distance = 15.676 + offset(form, a)
     const x = distance * Math.sin(a),
@@ -57,15 +58,16 @@ export function chapterEdge(parent: Group, metal: Material) {
   )
   const adjust = reshape(lip.geometry, 0, true)
   const dots = place(parent, new Mesh(beadTrack('circle'), metal))
-  let last: Outline = 'circle'
-  return (form: Outline, track: Design['track']) => {
+  let last = 'circle'
+  return (form: Outline, track: Design['track'], omit?: number) => {
     lip.visible = track !== 'clear'
     adjust(form)
     dots.visible = track === 'beads'
-    if (dots.visible && last !== form) {
+    const key = form + (omit === undefined ? '' : String(omit))
+    if (dots.visible && last !== key) {
       dots.geometry.dispose()
-      dots.geometry = beadTrack(form)
-      last = form
+      dots.geometry = beadTrack(form, omit)
+      last = key
     }
   }
 }

@@ -2,7 +2,7 @@ import { centerSweep } from '../src/sizing.ts'
 import { hasRegister } from '../src/design.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { duration, offsets, separation, seatTimes } from '../src/assembly.ts'
+import { duration, offsets, separation, handSeatTimes } from '../src/assembly.ts'
 import type { Installation } from '../src/assembly.ts'
 import { restore, original, sequence, fitted, migrate, options } from '../src/design.ts'
 import type { Design, Part } from '../src/design.ts'
@@ -47,7 +47,7 @@ void test('registers and GMT hands seat below the hour hand, with the center swe
     const order = (['sub', 'hour', 'minute', 'seconds'] as const).filter(
       (k) => (k !== 'sub' || lower) && (k !== 'seconds' || sweep),
     )
-    const times = seatTimes('hands', model)
+    const times = handSeatTimes(model)
     assert.equal(times.length, order.length)
     for (let i = 0; i <= 1000; i++) {
       const t = i / 1000
@@ -89,6 +89,12 @@ void test('watch links round-trip the parts and a signed dial without browser se
   ]) {
     assert.equal(fromHash(raw), undefined)
   }
+})
+void test('a link with the retired orange stitching keeps the rest of its watch', () => {
+  const design = { ...original, stage: 'complete' as const, strap: 'saddle' as const, seam: 'cream' as const }
+  const link = buildHash(design).replace('seam=cream', 'seam=rust')
+  assert.match(link, /seam=rust/)
+  assert.deepEqual(fromHash(link), { ...design, seam: 'tone' })
 })
 void test('lighting restores a valid direction and retired backgrounds fall back to dark', () => {
   assert.deepEqual(surfaces, ['eclipse', 'linen', 'night'])

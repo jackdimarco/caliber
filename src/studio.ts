@@ -3,6 +3,7 @@ import {
   Group,
   Mesh,
   MeshBasicMaterial,
+  type Object3D,
   MathUtils,
   PerspectiveCamera,
   Quaternion,
@@ -20,8 +21,8 @@ import { alignUpright, turntable, twoFingerGesture } from './orbit.ts'
 import { running } from './power.ts'
 import { motion, tau, backDepth } from './mechanics.ts'
 import { stopwatch } from './functions.ts'
-import { diameters, dimensions, fits, frameWidth } from './sizing.ts'
-import { winding, fitted, original } from './design.ts'
+import { diameters, dimensions, frameWidth } from './sizing.ts'
+import { winding, fitted, original, buckleStyle } from './design.ts'
 import type { Build, Stage, Design, Part } from './design.ts'
 import { movement, movementMarkings } from './watch/caliber.ts'
 import { behindPlate } from './watch/layers.ts'
@@ -41,20 +42,21 @@ import {
   striped,
 } from './watch/surface.ts'
 import { occlusion, castShadows } from './watch/occlusion.ts'
+import { backdropShadow } from './watch/backdrop.ts'
 import { group } from './watch/geometry.ts'
 
-import { duration, installs, offsets, separation, replacement, refit, seatTimes } from './assembly.ts'
+import { duration, installs, offsets, separation, replacement, refit } from './assembly.ts'
 import type { Installation, Replacement } from './assembly.ts'
-import { assemblySound } from './sound.ts'
 import { lighting } from './environment.ts'
 import type { Lighting } from './environment.ts'
+import type { watchTicking } from './ticking.ts'
 
 const front = new Quaternion().setFromEuler(new Euler(-0.21, -0.29, -0.38, 'ZXY'))
 const flip = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI)
 const rear = front.clone().multiply(flip)
 const forward = new Vector3(0, 0, 1)
 
-const smallestClassic = diameters[fits.classic.sizes[0]]
+const smallestClassic = diameters[dimensions('manual').sizes[0]]
 const spreadSpan = { dial: 60, hands: 78, metal: 110, strap: 124, complete: 124 }
 const fittingSpan = {
   dial: { width: 54, height: 62 },
@@ -63,7 +65,11 @@ const fittingSpan = {
   strap: { width: 56, height: 94 },
 }
 
-export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean) => void) {
+export function studio(
+  canvas: HTMLCanvasElement,
+  ticking: ReturnType<typeof watchTicking>,
+  setLoading: (loading: boolean) => void,
+) {
   let environment: Lighting = { surface: 'eclipse', angle: 0 }
   const renderer = new WebGLRenderer({
     canvas,
@@ -132,11 +138,10 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   let snapshot: ReturnType<typeof motion> | undefined
   let frozenTimer = timer.mechanism(0)
   let initialized = false
-  const sound = assemblySound()
   let stage: Stage = 'caliber'
   let spanWidth = 39
   let previewScale = 1
-  let placement: { part: Installation; start: number; framing: number; progress: number } | undefined
+  let placement: { part: Installation; start: number; framing: number } | undefined
   let swap: { part: Replacement; start: number } | undefined
   let withdrawal = 0
   function showParts(at: Stage, warmup = false) {
@@ -190,14 +195,17 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   registerInks(watch)
   const touch = matchMedia('(pointer: coarse)').matches
   const shadow = occlusion(renderer, scene, pivot, touch)
+  const backdrop = backdropShadow(scene)
   const loop = frameLoop(draw)
   const budget = pixelBudget()
   let contextLost = false
   let prepared = false
   let continuous = false
   let dirty = true
-  function invalidate() {
+  let changed = true
+  function invalidate(parts = true) {
     dirty = true
+    changed ||= parts
     if (prepared && !contextLost) loop.request()
   }
   let width = 1,
@@ -206,6 +214,8 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     targetZoom = 1
   const pan = new Vector2()
   const targetPan = new Vector2()
+  let inspection: { part: Object3D; local: Vector3; offset: Vector2 } | undefined
+  const subject = new Vector3()
   let bandField = 0
   function span() {
     const spread = frameSpread ? exploded : 0
@@ -243,6 +253,7 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     height = Math.max(1, canvas.clientHeight)
     if (!contextLost) sizeBuffer()
     camera.aspect = width / height
+    if (inspection?.part === strap.buckle && wholeWatch) fitBuckle(wholeWatch.folding)
     if (exploded && fitted(stage, 'strap')) position(separation(stage, exploded, model))
   }
   resize()
@@ -272,18 +283,55 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   function orient(to: Quaternion) {
-    invalidate()
+    invalidate(false)
     if (reduced.matches) pivot.quaternion.copy(to)
     animation = pivot.quaternion.equals(to)
       ? undefined
       : { from: pivot.quaternion.clone(), to, start: performance.now() }
   }
   function preset(face: boolean) {
+    inspection = undefined
     orient(face ? front : rear)
     canvas.removeAttribute('data-orbit')
     targetZoom = 1
     canvas.removeAttribute('data-close')
     targetPan.set(0, 0)
+  }
+  let wholeWatch:
+    | { rotation: Quaternion; pan: Vector2; zoom: number; inspection: typeof inspection; folding: boolean }
+    | undefined
+  function fitBuckle(folding: boolean) {
+    targetZoom =
+      span() / (Math.max(folding ? 68 : 49, (folding ? 56 : 46) / camera.aspect) * dimensions(model).depth)
+    canvas.toggleAttribute('data-close', targetZoom > 1.38)
+  }
+  function showBuckle(active: boolean, design: Design) {
+    if (!active) {
+      if (!wholeWatch) return
+      orient(wholeWatch.rotation)
+      inspection = wholeWatch.inspection
+      targetPan.copy(wholeWatch.pan)
+      targetZoom = wholeWatch.zoom
+      wholeWatch = undefined
+      canvas.toggleAttribute('data-close', targetZoom > 1.38)
+    } else {
+      const folding = buckleStyle(design) === 'deployant'
+      if (wholeWatch?.folding === folding || exploded) return
+      if (!wholeWatch) {
+        wholeWatch = {
+          rotation: (animation?.to ?? pivot.quaternion).clone(),
+          pan: targetPan.clone(),
+          zoom: targetZoom,
+          inspection,
+          folding,
+        }
+        orient(new Quaternion().setFromEuler(new Euler(1.13, -0.6, -0.15, 'ZYX')))
+      }
+      wholeWatch.folding = folding
+      inspection = { part: strap.buckle, local: new Vector3(0, folding ? 17.5 : 1, 0), offset: new Vector2() }
+      fitBuckle(folding)
+    }
+    invalidate()
   }
   function reveal() {
     if (stage !== 'complete' || reduced.matches) return
@@ -298,7 +346,7 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
       targetZoom = zoom
       targetPan.copy(pan)
     }
-    if (!exploded) frameSpread = Math.abs(targetZoom - 1) < 0.001
+    if (!exploded) frameSpread = inspection?.part !== strap.buckle && Math.abs(targetZoom - 1) < 0.001
     if (amount) control = undefined
     exploded = amount
     if (stage === 'caliber') {
@@ -306,6 +354,7 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
       arrange(model, amount)
     } else position(separation(stage, amount, model))
     if (amount > 0 && !snapshot) {
+      ticking.pause()
       snapshot = running(new Date(), drive, model)
       frozenTimer = timer.mechanism(performance.now(), reduced.matches)
     } else if (!amount) snapshot = undefined
@@ -344,7 +393,7 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
         !reduced.matches &&
         !fitted(stage, next)
       ) {
-        placement = { part: next, start: performance.now(), framing: 0, progress: 0 }
+        placement = { part: next, start: performance.now(), framing: 0 }
         canvas.dataset.installing = next
       }
       stage = next
@@ -410,7 +459,14 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     }
     if (opening || changed('glass', 'insert')) fitShell(design)
     if (changed('metal', 'bridge', 'accent', 'machining', 'screw', 'rotor', 'dial')) materials.change(design)
-    if (resized || changed('band', 'strap', 'hide', 'seam')) strap.change(design)
+    if (resized || changed('band', 'strap', 'hide', 'seam', 'buckle')) {
+      if (inspection && inspection.part !== strap.buckle) {
+        inspection = undefined
+        targetPan.set(0, 0)
+        magnify(1)
+      }
+      strap.change(design)
+    }
     applied = { ...design }
     fittings = applied
     invalidate()
@@ -441,10 +497,15 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     targetPan.clampLength(0, Math.min(23, Math.max(0, (targetZoom - 1) * 32)))
   }
   function magnify(next: number, x = 0, y = 0) {
-    invalidate()
+    invalidate(false)
     if (animation?.showcase) animation = undefined
     const old = targetZoom
-    targetZoom = MathUtils.clamp(next, 0.58, 4.5)
+    const wide =
+      band.visible && !exploded && next < 0.58
+        ? (0.87 * span()) / projectedSpan(band, pivot.position, camera.position.z, camera.aspect, 0.01)
+        : 0.58
+    targetZoom = MathUtils.clamp(next, Math.min(0.58, wide), 4.5)
+    if (targetZoom <= 1 && inspection?.part !== strap.buckle) inspection = undefined
     canvas.toggleAttribute('data-close', targetZoom > 1.38)
     const delta = ((1 / targetZoom - 1 / old) * span()) / height
     targetPan.x += x * delta
@@ -453,13 +514,15 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   }
   function moveView(dx: number, dy: number) {
     const scale = span() / (height * targetZoom)
-    targetPan.x += dx * scale
-    targetPan.y -= dy * scale
-    limitPan()
-    invalidate()
+    const offset = inspection?.offset ?? targetPan
+    offset.x += dx * scale
+    offset.y -= dy * scale
+    if (inspection) offset.clampLength(0, 18)
+    else limitPan()
+    invalidate(false)
   }
   function rotate(dx: number, dy: number, roll?: number) {
-    invalidate()
+    invalidate(false)
     animation = undefined
     canvas.toggleAttribute('data-orbit', true)
     orbit.turn(dx, dy, roll)
@@ -495,18 +558,19 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     | { kind: 'pusher'; index: number; x: number; y: number }
     | { kind: 'bezel'; minute: number; angle: number }
   let control: Control | undefined
-  function point(event: PointerEvent) {
+  type Press = Pick<PointerEvent, 'offsetX' | 'offsetY' | 'clientX' | 'clientY' | 'button' | 'shiftKey'>
+  function point(event: Press) {
     pointer.set((event.offsetX / width) * 2 - 1, 1 - (event.offsetY / height) * 2)
     caster.setFromCamera(pointer, camera)
   }
-  function angle(event: PointerEvent) {
+  function angle(event: Press) {
     point(event)
     const ray = caster.ray.applyMatrix4(local.copy(housing.matrixWorld).invert())
     if (Math.abs(ray.direction.z) < 0.12) return
     const p = ray.at((2 - ray.origin.z) / ray.direction.z, new Vector3())
     return Math.atan2(p.x, p.y)
   }
-  function hit(event: PointerEvent): Control | undefined {
+  function hit(event: Press): Control | undefined {
     if (exploded || placement || swap || event.button > 0 || event.shiftKey) return
     point(event)
     if (layers.stem.visible && Math.abs(forward.clone().applyQuaternion(pivot.quaternion).z) > 0.32) {
@@ -547,8 +611,26 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   }
   canvas.ondblclick = (event) => {
     if (event.altKey) return
-    if (targetZoom > 1.38) magnify(1)
+    if (inspection?.part === strap.buckle && wholeWatch && targetZoom > 1.38) {
+      inspection.offset.set(0, 0)
+      fitBuckle(wholeWatch.folding)
+      invalidate(false)
+    } else if (targetZoom > 1.38) magnify(1)
     else {
+      if (band.visible && zoom < 0.58 && !exploded) {
+        point(event)
+        const visible: Object3D[] = []
+        band.traverseVisible((part) => {
+          if (part instanceof Mesh) visible.push(part)
+        })
+        const pick = caster.intersectObjects(visible, false)[0]
+        if (pick && Math.abs(band.worldToLocal(pick.point.clone()).y) > 26)
+          inspection = {
+            part: pick.object,
+            local: pick.object.worldToLocal(pick.point),
+            offset: new Vector2(),
+          }
+      }
       targetPan.set(
         ((width / 2 - event.offsetX) * span()) / height / zoom,
         ((event.offsetY - height / 2) * span()) / height / zoom,
@@ -563,13 +645,22 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     }
     control = undefined
   }
+  let hovered: Press | undefined
+  let hoverFrame = 0
+  function hover() {
+    hoverFrame = 0
+    if (!hovered || points.size) return
+    const on = hit(hovered)
+    canvas.style.cursor =
+      on?.kind === 'crown' ? 'ns-resize' : on?.kind === 'pusher' ? 'pointer' : on ? 'ew-resize' : ''
+  }
   canvas.onpointermove = (event) => {
     const old = points.get(event.pointerId)
     if (!old) {
       if (event.pointerType === 'mouse') {
-        const on = hit(event)
-        canvas.style.cursor =
-          on?.kind === 'crown' ? 'ns-resize' : on?.kind === 'pusher' ? 'pointer' : on ? 'ew-resize' : ''
+        const { offsetX, offsetY, clientX, clientY, button, shiftKey } = event
+        hovered = { offsetX, offsetY, clientX, clientY, button, shiftKey }
+        hoverFrame ||= requestAnimationFrame(hover)
       }
       return
     }
@@ -671,7 +762,7 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   }
   function bendBracelet() {
     const down = gravity.set(0, -1, 0).applyQuaternion(inverse.copy(pivot.quaternion).invert())
-    strap.bend(0.062 * down.z)
+    return strap.bend(0.062 * down.z)
   }
   let previous = performance.now()
   let lastInput = previous
@@ -708,21 +799,9 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     if (!resting && continuous) budget.sample(now - previous)
     const time = snapshot ?? running(new Date(), drive, model)
     const updateShadows =
-      dirty ||
-      !!animation ||
-      !!placement ||
-      !!swap ||
-      press ||
-      timer.running() ||
-      !layers.dial.visible ||
-      !pan.equals(targetPan)
+      dirty || !!animation || !!placement || !!swap || press || timer.running() || !pan.equals(targetPan)
     if (placement) {
       const t = MathUtils.clamp((now - placement.start) / duration[placement.part], 0, 1)
-      if (t - placement.progress < 0.15) {
-        for (const at of seatTimes(placement.part, model))
-          if (placement.progress < at && at <= t) sound.play(placement.part)
-      }
-      placement.progress = t
       placePart(t)
       if (t === 1) finishPlacement()
     }
@@ -732,10 +811,7 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
       const { gap, rim, lens } = refit(swap.part, t)
       shell.adjustRim(rim, lens)
       position(gap)
-      if (t === 1) {
-        if (now - swap.start < length + 120) sound.play(swap.part)
-        finishPlacement()
-      }
+      if (t === 1) finishPlacement()
     }
     if (animation) {
       const t = animation.showcase
@@ -759,20 +835,29 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
     }
     const dt = MathUtils.clamp((now - previous) / 1000, 0, 0.05)
     zoom = reduced.matches ? targetZoom : MathUtils.damp(zoom, targetZoom, 12, dt)
-    pan.lerp(targetPan, reduced.matches ? 1 : 1 - Math.exp(-15 * dt))
     if (winding(model) !== 'manual' && !snapshot) {
       gravity.set(0, -1, 0).applyQuaternion(inverse.copy(pivot.quaternion).invert())
       oscillate(drive, Math.max(0, now - previous) / 1000, -gravity.x, gravity.y)
     }
     if (model === 'chronograph') shell.push(indicators.stroke, indicators.hammer, withdrawal)
-    if (band.visible) bendBracelet()
+    const bent = band.visible && bendBracelet()
+    if (inspection) {
+      inspection.part.localToWorld(subject.copy(inspection.local)).sub(pivot.position)
+      targetPan
+        .set(-subject.x, -subject.y)
+        .add(inspection.offset)
+        .multiplyScalar(inspection.part === strap.buckle ? 1 : MathUtils.smoothstep(zoom, 1, 1.72))
+    }
+    pan.lerp(targetPan, reduced.matches ? 1 : 1 - Math.exp(-15 * dt))
     previous = now
     if (!smooth()) {
       zoom = targetZoom
       pan.copy(targetPan)
     }
     dial.update(time, indicators)
-    const facing = forward.clone().applyQuaternion(pivot.quaternion).z
+    const normal = forward.clone().applyQuaternion(pivot.quaternion)
+    const facing = normal.z
+    if (ready && !snapshot) ticking.update(time.local, zoom, facing)
     continuous = !!(
       press ||
       animation ||
@@ -783,11 +868,22 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
       (!snapshot && (!layers.dial.visible || facing < 0.15 || timer.running()))
     )
     sizeBuffer(!continuous)
+    const covered = enclosed.visible
     enclosed.visible = !housing.visible || facing < 0.72 || exploded > 0 || placement?.part === 'metal'
     animate(time, drive, housing.visible, withdrawal, extra, indicators, fittings)
     project()
     shell.face(facing, exploded > 0 || placement?.part === 'metal')
-    shadow(facing > 0, time.second, updateShadows, rig.value.x)
+    const updateDepth =
+      changed || bent || covered !== enclosed.visible || !!placement || !!swap || press || timer.running()
+    const depth = {
+      turned: updateShadows,
+      moved: updateDepth || snapshot !== undefined,
+      ticking: facing <= 0 || !layers.dial.visible,
+    }
+    const detail = inspection ? subject : undefined
+    if (shadow(facing > 0, time.second, rig.value.x, depth, detail)) backdrop.refresh()
+    const castStrength = !detail && environment.surface === 'linen' ? 0.42 * (1 - 0.4 * lift.value) : 0
+    backdrop.update(renderer, castStrength, rig.value.x, normal, pivot.position)
     const side = facing >= 0 ? 'front' : 'back'
     if (canvas.dataset.side !== side) canvas.dataset.side = side
     renderer.render(scene, camera)
@@ -795,12 +891,13 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
       present()
       return 'still'
     }
-    dirty = false
+    dirty = changed = false
     if (continuous) return resting ? 'resting' : 'continuous'
     budget.reset()
     return snapshot ? 'still' : 'clock'
   }
   function suspend() {
+    ticking.pause()
     loop.cancel()
     points.clear()
     touchAnchor = undefined
@@ -834,8 +931,8 @@ export function studio(canvas: HTMLCanvasElement, setLoading: (loading: boolean)
   })
   return {
     preset,
+    showBuckle,
     replace,
-    sound,
     reveal,
     showMovement(face: boolean) {
       if (

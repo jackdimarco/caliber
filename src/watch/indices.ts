@@ -137,19 +137,19 @@ export function raisedMarkers(
       pilot = group(position)
     if (hour === 0) {
       for (const side of [-1, 1]) {
-        const dot = group(pilot, side * 1.734, 13.97)
-        roundMarker(dot, mat, lume, 0.343, 0.086)
+        const dot = group(pilot, side * 2.12, 13.97)
+        roundMarker(dot, mat, lume, 0.45, 0.1)
       }
-      triangleMarker(pilot, mat, lume, 12.047, 14.928, 1.204)
+      triangleMarker(pilot, mat, lume, 11.7, 14.928, 1.56)
     } else if (hour % 2 === 1) {
-      barMarker(pilot, mat, lume, 12.09, 14.739, 0.497, 0.178)
+      barMarker(pilot, mat, lume, 11.95, 14.739, 0.62, 0.178)
     }
     const chisel = group(position),
       instrument = group(position)
     if (hour % 3 === 0) {
       for (const sign of [-1, 1]) cutIndex(chisel, mat, sign * 0.413, 11.81, 0.302, 0.83)
     } else cutIndex(chisel, mat, 0, 12.16, 0.38, 0.74)
-    if (hour % 3 !== 0) barMarker(instrument, mat, lume, 12.61, 14.62, 0.357, 0.117)
+    if (hour % 3 !== 0) barMarker(instrument, mat, lume, 12.4, 14.62, 0.46, 0.125)
     roman(classicRoman, mat, hour)
     if (hour % 3 === 0) arabic(applied, mat, hour)
     else {
@@ -157,21 +157,21 @@ export function raisedMarkers(
       tick.rotation.z = position.rotation.z
       cutIndex(tick, mat, 0, 12.695, 0.307, 0.69)
     }
-    if (hour === 0) triangleMarker(diver, mat, lume, 14.805, 11.806, 1.514)
-    else if (hour % 3 === 0) barMarker(diver, mat, lume, 11.901, 14.8, 0.741, 0.209)
-    else roundMarker(group(diver, 0, 13.8), mat, lume, 0.861, 0.186)
+    if (hour === 0) triangleMarker(diver, mat, lume, 14.86, 11.2, 1.94)
+    else if (hour % 3 === 0) barMarker(diver, mat, lume, 11.1, 14.86, 0.98, 0.19)
+    else roundMarker(group(diver, 0, 13.55), mat, lume, 1.31, 0.18)
     const summitLume = group(base)
-    if (hour === 0) triangleMarker(summitLume, mat, lume, 14.87, 11.29, 1.66)
+    if (hour === 0) triangleMarker(summitLume, mat, lume, 14.87, 11.1, 1.9)
     else if (hour % 3 === 0) arabic(summitLume, mat, hour, lume)
     else {
       summitLume.rotation.z = position.rotation.z
-      barMarker(summitLume, mat, lume, 11.75, 14.9, 0.612, 0.158)
+      barMarker(summitLume, mat, lume, 11.6, 14.9, 0.76, 0.158)
     }
     const twinBars = group(position),
       beacon = group(position),
       navigator = group(position)
     const pinDot = group(position, 0, 13.84)
-    disk(pinDot, mat, hour % 3 === 0 ? 0.536 : 0.369, 0.025, 0.164, 0.075, 36)
+    disk(pinDot, mat, hour % 3 === 0 ? 0.63 : 0.46, 0.025, 0.164, 0.075, 36)
     const brilliant = group(position, 0, 13.84, 0.024),
       baguette = group(position, 0, 13.57, 0.024)
     const radius = hour % 3 === 0 ? 0.763 : 0.58
@@ -186,15 +186,15 @@ export function raisedMarkers(
     )
     if (hour === 0) {
       for (const side of [-1, 1]) {
-        barMarker(group(twinBars, side * 0.72), mat, lume, 11.57, 14.94, 0.572, 0.147)
-        barMarker(group(beacon, side * 0.51), mat, lume, 11.33, 14.86, 0.405, 0.133)
+        barMarker(group(twinBars, side * 0.84), mat, lume, 11.3, 14.94, 0.68, 0.147)
+        barMarker(group(beacon, side * 0.66), mat, lume, 11.33, 14.86, 0.54, 0.133)
       }
     } else {
-      barMarker(beacon, mat, lume, 11.57, 14.86, 0.49, 0.153)
-      if (hour % 3 === 0) barMarker(twinBars, mat, lume, 11.64, 14.93, 0.714, 0.163)
-      else roundMarker(group(twinBars, 0, 13.53), mat, lume, 1.099, 0.165)
+      barMarker(beacon, mat, lume, 11.45, 14.86, 0.66, 0.16)
+      if (hour % 3 === 0) barMarker(twinBars, mat, lume, 11.3, 14.93, 0.92, 0.17)
+      else roundMarker(group(twinBars, 0, 13.5), mat, lume, 1.36, 0.165)
     }
-    barMarker(navigator, mat, lume, 13.943, 14.92, 0.484, 0.121)
+    barMarker(navigator, mat, lume, 13.85, 14.92, 0.58, 0.13)
     return {
       base,
       hour,

@@ -30,8 +30,10 @@ vec3 enamel(vec3 V,vec2 radial,float radius,float boundary,float field){
   float light=.096*reflection+.237*key+soft*(.242*strip+.157*cut+.163*diff);
   float bright=smoothstep(.23,.81,tint.r);
   float cloud=noiseAt(p.xy*.0013)+.46*noiseAt(p.xy*.0053);
-  float grain=.013*noiseAt(p.xy*.095)+.012*polish.y+.019*cloud;
+  float grain=.026*noiseAt(p.xy*.095)+.022*polish.y+.023*cloud;
+  float wash=smoothstep(-14.,13.,dot((p.x*right+p.y*up),keyRay(normalize(vec3(-.51,.86,0.)))));
   vec3 body=tint*(.736+.226*field+.026*angle+grain-.074*rim);
+  body*=mix(vec3(.859,.898,.959),vec3(1.026,1.016,.994),wash);
   body+=vec3(.004,.003,.001)*cloud;
   vec3 reflected=reflectedMetal(vec3(.0),vec3(1.),R,N,.28);
   vec3 white=mix(vec3(.907,.969,1.),vec3(1.,.983,.926),bright);
@@ -76,7 +78,10 @@ void main(){
     float footprint=length(fwidth(radial));
     float resolve=(1.-smoothstep(.001,.006,footprint))*smoothstep(1.,5.,r);
     float striae=noiseAt(radial*1.37+.0034*p.xy);
-    float grain=resolve*(striae*.092+thread*.065)*(.49+.87*sweep);
+    float grain=resolve*(striae*.127+thread*.082)*(.49+.87*sweep);
+    float spun=noiseAt(radial*.382+p.xy*.00128);
+    float brush=exp(-sq(brushedRay*3.61))*(.21+.79*smoothstep(.46,8.7,r));
+    grain+=(.017+.052*brush)*spun+.027*dust;
     color=tint*(.59+.155*cos(2.*a)+.352*lobe+.136*sweep+.079*highlight)
       +metalGrain*(.88+.42*sweep)+.043*sweep+.072*glint+.041*sheen+grain;
   }
@@ -340,7 +345,11 @@ void main(){
     float gleam=band(dot(roomRay(lacquer).xy,vec2(-.563,.827)),.72,.13,.154);
     color+=vec3(.94,.975,1.)*cover*((.063+.1*glancing)*gloss+.019*gleam);
     float shade=smoothstep(15.61,16.64,station);
+    float edgeShade=smoothstep(12.7,16.82,station);
+    float bounced=pow(max(0.,dot(radial,normalize(h+vec2(.00001)))),5.);
     color *= falloff*(1.-(.233+.124*dot(radial,h))*shade);
+    color*=1.-edgeShade*(.087+.139*bounced);
+    color+=vec3(.92,.966,1.)*.046*band(station,16.44,.076,.204)*(.34+.66*bounced);
   }
   vec2 axis=samplingAxis();
   float ambient=0.;

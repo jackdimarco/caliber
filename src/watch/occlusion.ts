@@ -24,6 +24,7 @@ export const depthTransform = { value: new Matrix4() }
 export const keyTransform = { value: new Matrix4() }
 export const keyDepth = { value: new DepthTexture(1536, 1536) }
 export const keyStrength = { value: 0 }
+export const localLight = { value: false }
 keyDepth.value.compareFunction = LessEqualCompare
 keyDepth.value.minFilter = keyDepth.value.magFilter = LinearFilter
 
@@ -96,6 +97,7 @@ export function occlusion(renderer: WebGLRenderer, scene: Scene, pivot: Group, t
   light.layers.set(1)
   const key = new Vector3(-0.72, 0.81, 0.86).normalize()
   const axis = new Vector3()
+  const center = new Vector3()
   const forward = new Vector3(0, 0, 1)
   renderer.setRenderTarget(keyTarget)
   renderer.clear()
@@ -113,14 +115,38 @@ export function occlusion(renderer: WebGLRenderer, scene: Scene, pivot: Group, t
   castShadows(scene)
   pivot.add(camera)
   let lastBeat = -1
-  return (front: boolean, beat: number, redraw: boolean, angle: number) => {
-    axis.set(0, 0, front ? 1 : -1).applyQuaternion(pivot.quaternion)
+  let lastFront = true
+  let even = false
+  return (
+    front: boolean,
+    beat: number,
+    angle: number,
+    { turned, moved, ticking }: { turned: boolean; moved: boolean; ticking: boolean },
+    focus?: Vector3,
+  ) => {
+    const switchView = localLight.value !== !!focus
+    localLight.value = !!focus
+    center.copy(pivot.position)
+    if (focus) {
+      center.add(focus)
+      axis.copy(forward)
+    } else axis.set(0, 0, front ? 1 : -1).applyQuaternion(pivot.quaternion)
     keyStrength.value = MathUtils.smoothstep(axis.z, 0, 0.32)
-    const refresh = redraw || !front || lastBeat !== beat
+    const whole =
+      switchView || moved || (focus ? turned : lastFront !== front || (!ticking && lastBeat !== beat))
+    even = !even
+    const refresh = whole || (!focus && ticking && even)
+    const relight = whole || turned || (!focus && ticking && !even)
     if (refresh) {
-      lastBeat = !redraw && front ? beat : -1
-      camera.position.z = front ? 70 : -70
-      camera.rotation.y = front ? 0 : Math.PI
+      lastBeat = ticking ? -1 : beat
+      lastFront = front
+      if (focus) {
+        camera.quaternion.copy(pivot.quaternion).invert()
+        camera.position.copy(focus).addScaledVector(forward, 70).applyQuaternion(camera.quaternion)
+      } else {
+        camera.position.set(0, 0, front ? 70 : -70)
+        camera.rotation.set(0, front ? 0 : Math.PI, 0)
+      }
     }
     scene.matrixWorldAutoUpdate = false
     scene.traverseVisible((part) => {
@@ -130,22 +156,23 @@ export function occlusion(renderer: WebGLRenderer, scene: Scene, pivot: Group, t
       scene.overrideMaterial = capture
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
-      if (keyStrength.value > 0) {
-        light.position
-          .copy(key)
-          .applyAxisAngle(forward, angle)
-          .addScaledVector(axis, 0.51 * keyStrength.value)
-          .setLength(70)
-          .add(pivot.position)
-        light.lookAt(pivot.position)
-        scene.overrideMaterial = depth
-        renderer.setRenderTarget(keyTarget)
-        renderer.render(scene, light)
-        keyTransform.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
-      }
-      renderer.setRenderTarget(null)
-      scene.overrideMaterial = null
     }
+    if (relight && keyStrength.value > 0) {
+      light.position
+        .copy(key)
+        .applyAxisAngle(forward, angle)
+        .addScaledVector(axis, 0.51 * keyStrength.value)
+        .setLength(70)
+        .add(center)
+      light.lookAt(center)
+      scene.overrideMaterial = depth
+      renderer.setRenderTarget(keyTarget)
+      renderer.render(scene, light)
+      keyTransform.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse)
+    }
+    renderer.setRenderTarget(null)
+    scene.overrideMaterial = null
     depthTransform.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    return refresh
   }
 }

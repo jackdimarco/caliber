@@ -7,7 +7,9 @@ export const diameters = {
   smallFrame: 22,
   tiny: 24,
   small: 26,
+  shortFrame: 27,
   petite: 28,
+  tallFrame: 29,
   grace: 30,
   midsize: 32,
   medium: 34,
@@ -23,6 +25,7 @@ export function lugSpan(model: Caliber, size: Size, shape: Design['shape']) {
   const width = diameters[sizeFits(model, size) ? size : initial]
   if (family === 'standard') return shape === 'pebble' && width === 36 ? 19 : 20
   if (family === 'form') return width === 20 ? 10 : 11
+  if (family === 'classicForm') return width === 27 ? 16 : 17
   if (family === 'petite' || family === 'petiteRotor') return width === 24 ? 11 : 12
   return width <= 28 ? 14 : width === 30 ? 15 : 16
 }
@@ -38,8 +41,18 @@ const profiles = {
   rotor: { width: 25, depth: 0.822, sizes: compact, initial: 'midsize' },
   petite: { width: 18, depth: 0.673, sizes: petite, initial: 'tiny' },
   petiteRotor: { width: 19.5, depth: 0.715, sizes: petite, initial: 'tiny' },
-  form: { width: 16, depth: 0.62, sizes: ['miniature', 'smallFrame'], initial: 'miniature' },
-} as const satisfies Record<string, { width: number; depth: number; sizes: readonly Size[]; initial: Size }>
+  form: { width: 16, length: 22, depth: 0.62, sizes: ['miniature', 'smallFrame'], initial: 'miniature' },
+  classicForm: {
+    width: 23,
+    length: 30.5,
+    depth: 0.76,
+    sizes: ['shortFrame', 'tallFrame'],
+    initial: 'shortFrame',
+  },
+} as const satisfies Record<
+  string,
+  { width: number; length?: number; depth: number; sizes: readonly Size[]; initial: Size }
+>
 
 type Architecture =
   'manual' | 'automatic' | 'sweep' | 'calendar' | 'lunar' | 'world' | 'chronograph' | 'micro' | 'twoHand'
@@ -52,6 +65,7 @@ const layout = {
   lunar: ['standard', 'lunar'],
   micro: ['standard', 'micro'],
   chronograph: ['standard', 'chronograph'],
+  classicForm: ['classicForm', 'twoHand'],
   compactManual: ['hand', 'manual'],
   compactAuto: ['rotor', 'sweep'],
   compactDate: ['rotor', 'calendar'],
@@ -66,12 +80,15 @@ const layout = {
 export function architecture(model: Caliber) {
   return layout[model][1]
 }
+export function isForm(model: Caliber) {
+  return 'length' in profiles[layout[model][0]]
+}
 export function centralRotorSize(pitch: number) {
   if (pitch === profiles.petiteRotor.width / fullPlate) return 'petite'
   return pitch === profiles.rotor.width / fullPlate ? 'compact' : 'rotor'
 }
 export const fits = {
-  classic: { label: 'Classic', sizes: standard, initial: 'manual' },
+  classic: { label: 'Classic', sizes: [...profiles.classicForm.sizes, ...standard], initial: 'manual' },
   compact: { label: 'Compact', sizes: compact, initial: 'compactAuto' },
   petite: {
     label: 'Petite',
@@ -82,7 +99,7 @@ export const fits = {
 export type Fit = keyof typeof fits
 export function fitGroup(model: Caliber): Fit {
   const family = layout[model][0]
-  if (family === 'standard') return 'classic'
+  if (family === 'standard' || family === 'classicForm') return 'classic'
   return family === 'hand' || family === 'rotor' ? 'compact' : 'petite'
 }
 export function widthRange(sizes: readonly [Size, ...Size[]]) {
@@ -92,13 +109,16 @@ export function matchingCaliber(model: Caliber, fit: Fit) {
   if (model === 'automatic' && fit === 'petite') return 'petiteAuto'
   const models = Object.keys(layout) as Caliber[]
   return (
-    models.find((key) => fitGroup(key) === fit && architecture(key) === architecture(model)) ??
-    fits[fit].initial
+    models.find(
+      (key) =>
+        fitGroup(key) === fit && architecture(key) === architecture(model) && isForm(key) === isForm(model),
+    ) ?? fits[fit].initial
   )
 }
 export function dimensions(model: Caliber) {
   const [family, kind] = layout[model]
-  const { width, depth, sizes, initial } = profiles[family]
+  const profile = profiles[family]
+  const { width, depth, sizes, initial } = profile
   const pitch = width / fullPlate
   return {
     family,
@@ -108,7 +128,7 @@ export function dimensions(model: Caliber) {
     sizes,
     initial,
     pitch,
-    length: family === 'form' ? 22 : width,
+    length: 'length' in profile ? profile.length : width,
     inertia: pitch ** 4 * depth,
     strip: pitch ** (2 / 3),
   }

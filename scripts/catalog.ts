@@ -1,4 +1,4 @@
-import { architecture, centerSweep, complication, dimensions } from '../src/sizing.ts'
+import { architecture, centerSweep, complication, dimensions, isForm } from '../src/sizing.ts'
 import { parts as base, connections as original, type Joint, type Stock } from './cb-01.ts'
 import { winding, reference, type Design } from '../src/design.ts'
 
@@ -61,7 +61,7 @@ export function catalog(model: Caliber) {
       role: 'Transmit torque from the third wheel to the escape pinion without a seconds display',
     })
   for (const end of ['north', 'south']) {
-    if (model === 'formManual') {
+    if (isForm(model)) {
       const name = end + ' brace'
       add(name, 'brass', 'Stiffen the pierced end of the rectangular plate', 'mainplate')
       for (const side of [' east', ' west']) screw(name + side + ' screw', name, 'mainplate')

@@ -3,7 +3,7 @@ import { options, original } from '../src/design.ts'
 import type { Design } from '../src/design.ts'
 import { buildCase } from '../src/watch/case.ts'
 import { disk, group } from '../src/watch/geometry.ts'
-import { fittedHand } from '../src/watch/hands.ts'
+import { fittedHand, handLengths, handWidths } from '../src/watch/hands.ts'
 import { buildStrap } from '../src/watch/leather.ts'
 import { occlusion } from '../src/watch/occlusion.ts'
 import { alloys, caseMaterials, dialMaterials, luminousFill, metal, rig } from '../src/watch/surface.ts'
@@ -11,9 +11,10 @@ import { alloys, caseMaterials, dialMaterials, luminousFill, metal, rig } from '
 export function renderSamples() {
   const size = 96
   const sheet = document.createElement('canvas')
-  const count = [options.dial, options.hands, options.band, options.shape, alloys].reduce(
+  const handStyles = Object.keys(options.hands) as Design['hands'][]
+  const count = [options.dial, options.band, options.shape, alloys].reduce(
     (n, options) => n + Object.keys(options).length,
-    2,
+    2 + 2 * handStyles.length,
   )
   const grid = Math.ceil(Math.sqrt(count))
   sheet.width = sheet.height = grid * size
@@ -29,7 +30,6 @@ export function renderSamples() {
   const band = group(root)
   const dial = dialMaterials()
   disk(face, dial.main, 18, 0, 0.1)
-  const blade = fittedHand(hands, metal(alloys.steel, 15).mat, luminousFill, 0.769, 0)
   const steel = caseMaterials()
   steel.change(original)
   const strap = buildStrap(band, steel)
@@ -70,7 +70,7 @@ export function renderSamples() {
     const { left, top } = slot(key)
     const lens = new OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 1, 150)
     lens.position.z = 75
-    shadow(true, 0, true, rig.value.x)
+    shadow(true, 0, rig.value.x, { turned: true, moved: true, ticking: false })
     renderer.render(scene, lens)
     const draw = () => {
       ctx.drawImage(renderer.domElement, left, top, size, size)
@@ -86,10 +86,17 @@ export function renderSamples() {
   face.visible = false
   hands.visible = true
   hands.rotation.z = -0.56
-  for (const key of Object.keys(options.hands) as Design['hands'][]) {
-    blade.fit(key, 10.49)
-    blade.axis.position.y = -4.63
-    capture(key, 11.5)
+  const lengths = handLengths(original)
+  const polish = metal(alloys.steel, 15).mat
+  for (const kind of ['hour', 'minute'] as const) {
+    const blade = fittedHand(hands, polish, luminousFill, handWidths[kind], 0)
+    const length = lengths[kind]
+    blade.axis.position.y = (kind === 'hour' ? 1.26 : 1.53) / 2 - length / 2
+    for (const key of handStyles) {
+      blade.fit(key, length)
+      capture(kind === 'hour' ? key : 'minute-' + key, kind === 'hour' ? 12.5 : 15.7)
+    }
+    blade.axis.visible = false
   }
   hands.visible = false
   band.visible = true

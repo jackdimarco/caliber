@@ -4,6 +4,8 @@ import samples from './samples.webp'
 import { original, restore, storageKey, legacyKey, migrate } from './design.ts'
 import { builder } from './builder.ts'
 import { studio } from './studio.ts'
+import { watchTicking } from './ticking.ts'
+import { wordmarkArt } from './wordmark.ts'
 
 function el(selector: string) {
   const element = document.querySelector(selector)
@@ -25,20 +27,19 @@ async function setup() {
   const canvas = el('#watch')
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Invalid canvas')
   const header = el('header')
+  const brand = header.querySelector('.brand svg')
+  const letters = brand?.querySelector('path')
+  if (!brand || !letters) throw new Error('Missing wordmark')
+  brand.setAttribute('viewBox', [0, 0, wordmarkArt.width, wordmarkArt.height].join(' '))
+  letters.setAttribute('d', wordmarkArt.path)
   const main = el('main')
-  const watch = studio(canvas, (loading) => {
+  const ticking = watchTicking(el('#ticking'))
+  const watch = studio(canvas, ticking, (loading) => {
     if (loading)
       for (const menu of document.querySelectorAll<HTMLElement>(':popover-open')) menu.hidePopover()
     header.inert = main.inert = loading
     document.body.toggleAttribute('data-loading', loading)
   })
-  const sound = el('#sound')
-  sound.hidden = !watch.sound.available
-  sound.onclick = () => {
-    void watch.sound.toggle().then((active) => {
-      sound.setAttribute('aria-checked', String(active))
-    })
-  }
   const settings = el('#settings')
   const lighting = el('#background')
   studioLighting(el('#environment'), lighting, (view) => {
@@ -55,24 +56,7 @@ async function setup() {
   window.addEventListener('hashchange', () => {
     build.open(fromHash(location.hash) ?? load())
   })
-  const reset = el('#reset')
-  const confirm = el('#confirm')
-  function confirming(active: boolean) {
-    reset.hidden = active
-    confirm.hidden = !active
-  }
-  settings.ontoggle = () => {
-    confirming(false)
-  }
-  reset.onclick = () => {
-    confirming(true)
-    el('#cancel').focus()
-  }
-  el('#cancel').onclick = () => {
-    confirming(false)
-    reset.focus()
-  }
-  el('#restart').onclick = () => {
+  el('#reset').onclick = () => {
     settings.hidePopover()
     build.reset()
   }

@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { fitGroup } from '../src/sizing.ts'
 import { original, storageKey, type Design } from '../src/design.ts'
+import { wordmarkArt } from '../src/wordmark.ts'
+import { beatsPerSecond } from '../src/mechanics.ts'
 
 test.afterEach(async ({ page }) => {
   expect(await page.pageErrors()).toEqual([])
@@ -46,7 +48,7 @@ for (const mobile of [false, true]) {
       await expect(viewer).toHaveAttribute('aria-busy', 'true')
       await expect(page.locator('header')).toHaveAttribute('inert', '')
       await expect(page.locator('main')).toHaveAttribute('inert', '')
-      await expect(loading).toHaveCSS('background-color', 'rgb(6, 6, 6)')
+      await expect(loading).toHaveCSS('background-color', 'rgb(16, 16, 15)')
       expect(
         await page.evaluate(() =>
           ['.brand', '#designer', '#watch', '#explode'].every((selector) => {
@@ -77,32 +79,286 @@ for (const mobile of [false, true]) {
   })
 }
 
-test('the header and favicon share an open sawtooth star', async ({ page }) => {
+test('the header and tab icon share an open sawtooth star', async ({ page }) => {
   await page.goto('/')
   await ready(page)
-  const icon = page.locator('.brand img')
-  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/mark.svg')
+  const icon = page.locator('#loading img')
+  await expect(page).toHaveTitle('Caliber')
+  const brand = page.getByRole('img', { name: 'Caliber', exact: true })
+  await expect(brand).toBeVisible()
+  await expect(brand.locator('path')).toHaveAttribute('d', wordmarkArt.path)
+  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/icon.svg')
+  const ivory = [247, 243, 232, 255]
+  const ink = [29, 27, 25, 255]
+  for (const [rel, size, backdrop] of [
+    ['icon', 16, '#f9f9f9'],
+    ['icon', 16, '#303134'],
+    ['icon', 32, '#f9f9f9'],
+    ['icon', 32, '#303134'],
+    ['apple-touch-icon', 180, null],
+  ] as const) {
+    const pixels = await page.locator('link[rel=' + rel + ']').evaluate(
+      async (link: HTMLLinkElement, { size, backdrop }) => {
+        const img = new Image()
+        img.src = link.href
+        await img.decode()
+        const ctx = new OffscreenCanvas(size, size).getContext('2d')
+        if (!ctx) throw new Error('2D drawing context unavailable')
+        const at = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data]
+        if (backdrop) {
+          ctx.fillStyle = backdrop
+          ctx.fillRect(0, 0, size, size)
+        }
+        const background = at(0, 0)
+        ctx.drawImage(img, 0, 0, size, size)
+        return {
+          width: img.naturalWidth,
+          background,
+          corner: at(0, 0),
+          center: at(size / 2, size / 2),
+          star: at((5 * size) / 16, (3 * size) / 8),
+        }
+      },
+      { size, backdrop },
+    )
+    if (rel === 'apple-touch-icon') expect(pixels.width).toBe(size)
+    expect(pixels.corner).toEqual(backdrop ? pixels.background : [52, 49, 45, 255])
+    for (const [channel, value] of ink.entries())
+      expect(Math.abs((pixels.center[channel] ?? 0) - value)).toBeLessThanOrEqual(2)
+    expect(pixels.star).toEqual(ivory)
+  }
   await expect(icon).toHaveAttribute('src', '/mark.svg')
+  const mark = await icon.evaluate((img: HTMLImageElement) => img.src)
+  for (const [surface, colorScheme, color] of [
+    ['eclipse', 'light', 'rgb(247, 243, 232)'],
+    ['linen', 'light', 'rgb(29, 27, 25)'],
+    ['night', 'dark', 'rgb(247, 243, 232)'],
+    ['linen', 'dark', 'rgb(29, 27, 25)'],
+    ['eclipse', 'dark', 'rgb(247, 243, 232)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme })
+    await background(page, surface)
+    await expect(page.locator('#categories [aria-pressed=true]')).toHaveCSS('color', color)
+    await expect(brand.locator('path')).toHaveCSS('fill', color)
+    await expect(page.locator('#next')).toHaveCSS('background-color', color)
+    const star = await brand.evaluate((element) => {
+      const style = getComputedStyle(element, '::before')
+      return { mask: style.maskImage, color: style.backgroundColor, filter: style.filter }
+    })
+    expect(star, surface).toEqual({ mask: `url("${mark}")`, color, filter: 'none' })
+  }
   const mask = await icon.evaluate(async (img: HTMLImageElement) => {
     await img.decode()
     const ctx = new OffscreenCanvas(40, 40).getContext('2d')
     if (!ctx) throw new Error('2D drawing context unavailable')
     ctx.drawImage(img, 0, 0, 40, 40)
     const pixels = ctx.getImageData(0, 0, 40, 40).data
+    const accent = [...ctx.getImageData(14, 14, 1, 1).data]
     const opaque = (x: number, y: number) => (pixels[(y * 40 + x) * 4 + 3] ?? 0) > 127
-    return [0, 1, 2, 3].map((i) => {
+    const quadrants = [0, 1, 2, 3].map((i) => {
       const point = (x: number, y: number) => opaque(i % 2 ? 39 - x : x, i >= 2 ? 39 - y : y)
       return {
         tips: point(12, 4) && point(4, 12),
         narrow: !point(11, 4) && !point(4, 11),
         notches: !point(5, 5) && !point(19, 5),
-        diamond: !point(19, 19) && !point(17, 17) && point(16, 16) && point(19, 12),
+        diamond: !point(19, 19) && !point(16, 16) && point(15, 15) && point(18, 11),
       }
     })
+    return { quadrants, accent }
   })
-  expect(mask).toEqual(
+  expect(mask.accent).toEqual(ivory)
+  expect(mask.quadrants).toEqual(
     Array.from({ length: 4 }, () => ({ tips: true, narrow: true, notches: true, diamond: true })),
   )
+})
+
+async function listen(page: Page) {
+  return page.evaluateHandle(() => {
+    let gain: GainNode | undefined
+    let meter: AnalyserNode | undefined
+    let source: AudioBufferSourceNode | undefined
+    window.AudioContext = class extends AudioContext {
+      override createGain() {
+        gain = super.createGain()
+        meter = this.createAnalyser()
+        meter.fftSize = 16384
+        gain.connect(meter)
+        return gain
+      }
+      override createBufferSource() {
+        source = super.createBufferSource()
+        return source
+      }
+    }
+    return {
+      beats() {
+        const buffer = source?.buffer
+        if (!buffer) return []
+        const beats: number[] = []
+        const channel = buffer.getChannelData(0)
+        for (const [i, amplitude] of channel.entries()) {
+          const second = i / buffer.sampleRate
+          if (Math.abs(amplitude) > 0.1 && second - (beats.at(-1) ?? -1) > 0.06) beats.push(second)
+        }
+        return beats
+      },
+      state: () => gain?.context.state,
+      level: () => gain?.gain.value ?? 0,
+      audible() {
+        if (!meter || meter.context.state !== 'running') return false
+        const signal = new Float32Array(meter.fftSize)
+        meter.getFloatTimeDomainData(signal)
+        return signal.some((sample) => Math.abs(sample) > 0.01)
+      },
+    }
+  })
+}
+
+test('watch ticking follows the escapement, camera, assembly and tab visibility', async ({ page }) => {
+  let requests = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('.wav')) requests++
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&stage=hands&caliber=sweep')
+  await ready(page)
+  const sound = await listen(page)
+  const audible = () => sound.evaluate((probe) => probe.audible())
+  const level = () => sound.evaluate((probe) => probe.level())
+  const state = () => sound.evaluate((probe) => probe.state())
+  const toggle = page.getByRole('switch', { name: 'Audio', exact: true })
+  await page.locator('#menu').click()
+  await expect(toggle).not.toBeChecked()
+  expect(requests).toBe(0)
+  expect(await state()).toBeUndefined()
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+  await expect.poll(audible).toBe(true)
+  const beats = await sound.evaluate((probe) => probe.beats())
+  expect(beats).toHaveLength(8)
+  for (const [i, beat] of beats.entries()) {
+    expect(beat).toBeGreaterThanOrEqual(i / beatsPerSecond)
+    expect(beat).toBeLessThan(i / beatsPerSecond + 0.021)
+  }
+  const dial = await level()
+  await page.locator('#flip').click()
+  await expect.poll(level).toBeGreaterThan(dial + 0.1)
+  await page.locator('#watch').press('+')
+  await page.locator('#watch').press('+')
+  await expect.poll(level).toBeGreaterThan(dial + 0.15)
+  await page.locator('#explode').fill('1')
+  await expect.poll(state).toBe('suspended')
+  await page.locator('#explode').fill('0')
+  await expect.poll(audible).toBe(true)
+  const visibility = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  await visibility(true)
+  await expect.poll(state).toBe('suspended')
+  await visibility(false)
+  await expect.poll(audible).toBe(true)
+  expect(requests).toBe(1)
+  await page.reload()
+  await ready(page)
+  const restored = await listen(page)
+  expect(requests).toBe(1)
+  await page.locator('#menu').click()
+  await expect(toggle).toBeChecked()
+  await expect.poll(() => restored.evaluate((probe) => probe.audible())).toBe(true)
+  await toggle.press('Space')
+  await expect(toggle).not.toBeChecked()
+  await expect.poll(() => restored.evaluate((probe) => probe.state())).toBe('closed')
+})
+
+test('switching off while ticks load prevents late playback', async ({ page }) => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/*.wav', async (route) => {
+    await pending
+    await route.continue()
+  })
+  await page.goto('/')
+  await ready(page)
+  const sound = await listen(page)
+  await page.locator('#menu').click()
+  const toggle = page.getByRole('switch', { name: 'Audio', exact: true })
+  const loading = page.waitForRequest('**/*.wav')
+  await toggle.click()
+  await loading
+  await toggle.click()
+  const loaded = page.waitForResponse('**/*.wav')
+  release()
+  await loaded
+  await waitForRender(page)
+  expect(await sound.evaluate((probe) => probe.state())).toBe('closed')
+  expect(await sound.evaluate((probe) => probe.beats())).toEqual([])
+  await toggle.click()
+  await expect.poll(() => sound.evaluate((probe) => probe.audible())).toBe(true)
+})
+
+test('desktop controls stay compact as the watch viewport grows', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&stage=strap&band=leather&bezel=ceramic&crown=cabochon')
+  await ready(page)
+  for (const [width, height] of [
+    [1280, 800],
+    [1920, 1080],
+    [2560, 1440],
+    [3440, 1440],
+    [3840, 2160],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    const panel = page.locator('#designer')
+    const scale = await panel.evaluate((root) => {
+      const find = (selector: string) => {
+        const element = document.querySelector<HTMLElement>(selector)
+        if (!element) throw new Error(selector)
+        return element
+      }
+      const choices = find('#choices')
+      return {
+        width: root.clientWidth,
+        type: parseFloat(getComputedStyle(find('#categories button[aria-pressed=true]')).fontSize),
+        logo: parseFloat(getComputedStyle(find('.brand'), '::before').width),
+        title: parseFloat(getComputedStyle(find('#stage')).fontSize),
+        sample: find('#band-options span').offsetHeight,
+        button: find('#next').clientHeight,
+        overflow: choices.scrollHeight - choices.clientHeight,
+      }
+    })
+    expect(scale.width).toBeGreaterThanOrEqual(352)
+    expect(scale.width).toBeLessThanOrEqual(450)
+    expect(scale.type).toBeGreaterThanOrEqual(13)
+    expect(scale.type).toBeLessThan(15)
+    expect(scale.logo).toBeGreaterThanOrEqual(20)
+    expect(scale.logo).toBeLessThan(25)
+    expect(scale.title).toBeLessThan(39)
+    expect(scale.sample).toBeGreaterThanOrEqual(32)
+    expect(scale.button).toBeGreaterThanOrEqual(38)
+    expect(scale.button).toBeLessThanOrEqual(44)
+    expect(scale.overflow).toBeLessThanOrEqual(1)
+    await expect(panel).toBeInViewport({ ratio: 1 })
+  }
+  await page.locator('[data-category=hide]').click()
+  for (const row of ['#categories', '#hide-options']) {
+    await expect(page.locator(row + ' [aria-pressed=true]')).toHaveCSS('text-decoration-line', 'none')
+  }
+  const progress = page.getByRole('progressbar', { name: 'Assembly progress' })
+  await expect(progress).toHaveAttribute('aria-valuemax', '5')
+  await expect(progress).toHaveAttribute('aria-valuenow', '5')
+  await expect(progress.locator('i').nth(4)).toHaveClass('current')
+  await page.locator('#back').click()
+  await expect(progress).toHaveAttribute('aria-valuenow', '4')
+  await expect(progress.locator('i').nth(3)).toHaveClass('current')
+  await expect(page.locator('#metal-options button:visible').first()).toHaveText('Stainless steel')
+  await page.setViewportSize({ width: 1024, height: 668 })
+  const tabs = page.locator('#categories')
+  await expect(tabs.locator('button:visible')).toHaveCount(8)
+  expect(await tabs.evaluate((row) => row.scrollWidth - row.clientWidth)).toBeLessThanOrEqual(1)
 })
 
 async function reveal(page: Page, key: string) {
@@ -130,11 +386,6 @@ async function edit(page: Page, key: string) {
 async function menu(page: Page, id: string) {
   await page.locator('#menu').click()
   await page.locator('#' + id).click()
-}
-
-async function reset(page: Page) {
-  await menu(page, 'reset')
-  await page.locator('#restart').click()
 }
 
 async function background(page: Page, surface: string) {
@@ -448,7 +699,7 @@ test('all stages scrub continuously, freeze in place and reassemble exactly', as
   await expect(slider).toHaveValue('0')
   await expect(page.locator('[data-key=automatic]')).toHaveAttribute('aria-pressed', 'true')
 
-  await reset(page)
+  await menu(page, 'reset')
   expect(await fractionChanged(page, baseline)).toBeLessThan(0.00005)
 })
 
@@ -516,7 +767,7 @@ test('edits preserve an orbit and macro framing, persist on refresh, and reset',
     await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
   }
 
-  await reset(page)
+  await menu(page, 'reset')
   expect(await stored(page)).toEqual(original)
   await expect(page.locator('body')).toHaveAttribute('data-stage', 'caliber')
 })
@@ -556,6 +807,88 @@ test('changing profiles, bezels, dial, hands and bracelet updates real geometry 
 
   expect(await stored(page)).toMatchObject({ band: 'five', accent: 'sun' })
   expect(await fractionChanged(page, finished)).toBeLessThan(0.00005)
+})
+
+test('assembly arrows name their destinations and stay clear of progress on small screens', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/')
+  await ready(page)
+  const back = page.locator('#back')
+  const next = page.locator('#next')
+  const stages = ['Movement', 'Dial', 'Hands', 'Case', 'Strap']
+  await expect(back).toBeHidden()
+  for (const [index, label] of stages.entries()) {
+    await expect(page.locator('#stage')).toHaveText(label)
+    const previous = stages[index - 1]
+    if (previous) {
+      await expect(back).toHaveText(previous)
+      await expect(back).toHaveAccessibleName('Back to ' + previous)
+      const [left, progress, right] = await page.locator('nav > *').evaluateAll((items) =>
+        items.map((el) => {
+          const { left, right } = el.getBoundingClientRect()
+          return { left, right }
+        }),
+      )
+      if (!left || !right || !progress) throw new Error('Missing assembly controls')
+      expect(left.right).toBeLessThan(progress.left)
+      expect(progress.right).toBeLessThan(right.left)
+      await back.click()
+      await expect(page.locator('#stage')).toHaveText(previous)
+      await next.click()
+    }
+    await expect(next).toHaveText(stages[index + 1] ?? 'Finish')
+    await next.click()
+  }
+  await edit(page, 'metal')
+  await expect(back).toHaveText('Hands')
+  await back.click()
+  await expect(back).toHaveText('Dial')
+  await expect(next).toHaveText('Done')
+  await next.click()
+  await expect(page.locator('#stage')).toHaveText('Edit watch')
+})
+
+test('minute previews use distinct blades and Match hour follows the selected style', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&stage=hands&hands=leaf')
+  await ready(page)
+  const previews = (group: string) =>
+    page.locator('#' + group + '-options span').evaluateAll((icons) =>
+      icons.map((icon) => {
+        const style = getComputedStyle(icon)
+        return style.backgroundImage.includes('.webp') ? style.backgroundPosition : ''
+      }),
+    )
+  const expectMatch = async (key: string) => {
+    const position = await page
+      .locator('[data-key=' + key + '] span')
+      .evaluate((icon) => getComputedStyle(icon).backgroundPosition)
+    await expect(page.locator('[data-key=pair] span')).toHaveCSS('background-position', position)
+  }
+  const hour = await previews('hands')
+  await page.locator('[data-category=minutes]').click()
+  const [, ...minute] = await previews('minutes')
+  expect(minute).toHaveLength(hour.length)
+  expect(new Set([...hour, ...minute]).size).toBe(hour.length * 2)
+  expect([...hour, ...minute]).not.toContain('')
+  await expectMatch('minuteLeaf')
+  await (await reveal(page, 'lantern')).click()
+  await page.locator('[data-category=minutes]').click()
+  await expect(page.locator('[data-key=pair]')).toHaveAttribute('aria-pressed', 'true')
+  await expectMatch('minuteLantern')
+  await page.locator('[data-key=minuteSword]').click()
+  await (await reveal(page, 'pomme')).click()
+  await page.locator('[data-category=minutes]').click()
+  await expect(page.locator('[data-key=minuteSword]')).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('[data-key=pair]').click()
+  await page.reload()
+  await ready(page)
+  await page.locator('[data-category=minutes]').click()
+  await expect(page.locator('[data-key=pair]')).toHaveAttribute('aria-pressed', 'true')
+  await expectMatch('minutePomme')
 })
 
 test('new builds require sequential assembly and keep all selected parts on reload', async ({ page }) => {
@@ -658,9 +991,13 @@ async function magnifyLink(page: Page) {
   await watch.press('-')
   await dragWatch(page, 30, 0, true)
   await dragWatch(page, -51, -52)
-  await watch.dblclick({ position: { x: 460, y: 170 } })
+  const bounds = await watch.boundingBox()
+  if (!bounds) throw new Error('Missing watch')
+  const center = Math.round(bounds.width / 2)
+  await watch.dblclick({ position: { x: center + 54, y: 170 } })
   await watch.press('=')
   await expect(page.locator('#watch')).toHaveAttribute('data-close', '')
+  return bounds.x + center
 }
 
 test('polished shoulders reflect the finish of the adjacent bracelet links', async ({ page }) => {
@@ -729,10 +1066,9 @@ test('direct reflections move across a polished bracelet link without abrupt spo
   await ready(page)
   for (let step = 0; step < 4; step++) await page.locator('#next').click()
   await (await reveal(page, 'trio')).click()
-  await magnifyLink(page)
-
-  const centerLink = { x: 548, y: 266, width: 80, height: 68 }
-  const fittedLink = { x: 502, y: 423, width: 80, height: 23 }
+  const center = await magnifyLink(page)
+  const centerLink = { x: center + 142, y: 266, width: 80, height: 68 }
+  const fittedLink = { x: center + 96, y: 423, width: 80, height: 23 }
   const sampleReflection = async (clip: typeof centerLink) => {
     await waitForRender(page)
     const photo = await page.screenshot({ clip })
@@ -891,6 +1227,56 @@ test('grain and stitches update on a magnified leather fold and rubber omits sti
   expect(await fractionChanged(page, tonal)).toBeLessThan(0.0001)
 })
 
+test('strap finishes stay distinct in one color and reuse the loaded shaders', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 0, 12, 10, 8, 37))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&stage=strap&strap=stone&band=leather')
+  await ready(page)
+  const programs = await trackPrograms(page)
+  const watch = page.locator('#watch')
+  const box = await watch.boundingBox()
+  if (!box) throw new Error('Watch viewport unavailable')
+  await watch.dblclick({ position: { x: box.width * 0.63, y: box.height * 0.15 } })
+  await expect(watch).toHaveAttribute('data-close', '')
+  const leather = await frame(page)
+  let previous = leather
+  for (const band of ['textile', 'sail', 'silk', 'rubber', 'tide', 'reef', 'trio', 'milanese', 'leather']) {
+    await (await reveal(page, band)).click()
+    const current = await frame(page)
+    expect(await changedPixels(page, previous, current), band).toBeGreaterThan(0.04)
+    expect(await programs.evaluate((count) => count.programs), band).toBe(0)
+    previous = current
+  }
+  expect(await changedPixels(page, leather, previous)).toBeLessThan(0.001)
+})
+
+test('espresso alligator keeps its dye and visible grain under the studio light', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 850 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&band=leather&hide=croc&strap=espresso&dial=ivory')
+  await ready(page)
+  const watch = page.locator('#watch')
+  await watch.dblclick({ position: { x: 708, y: 50 } })
+  await expect(watch).toHaveAttribute('data-close', '')
+  await waitForRender(page)
+  const betweenStitches = { x: 504, y: 111, width: 240, height: 288 }
+  const photo = await page.screenshot({ clip: betweenStitches })
+  const sample = await page.evaluate(async (png) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + png
+    await image.decode()
+    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+    if (!ctx) throw new Error('2D canvas unavailable')
+    ctx.drawImage(image, 0, 0)
+    const { data } = ctx.getImageData(0, 0, image.width, image.height)
+    const green = data.filter((_, i) => i % 4 === 1).sort()
+    const percentile = (q: number) => green[Math.floor(q * green.length)] ?? 0
+    return { highlight: percentile(0.95), contrast: percentile(0.95) - percentile(0.05) }
+  }, photo.toString('base64'))
+  expect(sample.highlight).toBeLessThan(125)
+  expect(sample.contrast).toBeGreaterThan(25)
+})
+
 test('a previously adjusted watch follows local time across reloads and keeps its design', async ({
   page,
 }) => {
@@ -955,7 +1341,7 @@ test('an animated assembly seats every part, even when the user advances quickly
   await expect(watch).not.toHaveAttribute('data-installing')
   await expect(page.locator('#stage')).toHaveText('Edit watch')
 })
-test('zooming out gives a fourth step of room and reset restores the original framing', async ({ page }) => {
+test('zooming out reveals the bracelet ends and reset restores the original framing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 0, 12, 10, 8, 34))
   await page.goto('/#watch=1&band=trio')
@@ -965,12 +1351,25 @@ test('zooming out gives a fourth step of room and reset restores the original fr
   for (let i = 0; i < 3; i++) await watch.press('-')
   const third = await frame(page)
   await watch.press('-')
+  const fourth = await frame(page)
+  expect(await changedPixels(page, third, fourth)).toBeGreaterThan(0.05)
+  await watch.dispatchEvent('wheel', { deltaY: 2200 })
   const widest = await frame(page)
-  expect(await changedPixels(page, third, widest)).toBeGreaterThan(0.05)
+  expect(await changedPixels(page, fourth, widest)).toBeGreaterThan(0.1)
   await watch.press('-')
   expect(await fractionChanged(page, widest)).toBeLessThan(0.001)
   await menu(page, 'center')
   expect(await fractionChanged(page, initial)).toBeLessThan(0.001)
+  await menu(page, 'flip')
+  await watch.dispatchEvent('wheel', { deltaY: 2200 })
+  const back = await frame(page)
+  await watch.dblclick({ position: { x: 698, y: 94 } })
+  await expect(watch).toHaveAttribute('data-close', '')
+  expect(await fractionChanged(page, back)).toBeGreaterThan(0.55)
+  await watch.press('ArrowRight')
+  expect(await fractionChanged(page, back)).toBeGreaterThan(0.55)
+  await menu(page, 'center')
+  await expect(watch).not.toHaveAttribute('data-close')
 })
 
 test('luminous hands and plots keep emitting as the studio lamp moves', async ({ page }) => {
@@ -1248,6 +1647,61 @@ test('rosettes, new profiles and strap options render with compatible controls',
   expect(await stored(page)).toMatchObject({ shape: 'shoal', band: 'brick' })
 })
 
+test('the Classic rectangular movement stays fitted from selection through reload', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await ready(page)
+  const form = page.locator('[data-key=classicForm]')
+  for (const [width, height] of [
+    [1024, 668],
+    [1280, 800],
+    [1920, 1080],
+    [2560, 1440],
+    [3840, 2160],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(form).toBeInViewport({ ratio: 1 })
+    expect(await page.locator('#choices').evaluate((row) => row.scrollHeight - row.clientHeight)).toBe(0)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await form.click()
+  await expect(page.locator('#fit-context')).toHaveText('CB–13 · 27 × 36 mm case')
+  await expect(page.locator('[data-fit=classic] small')).toHaveText('27–29 mm')
+  await expect(page.locator('[data-fit=petite] small')).toHaveText('20–22 mm')
+  await expect(page.locator('[data-category=rotor]')).toBeHidden()
+  await page.locator('#explode').press('End')
+  await expect(page.locator('#explode')).toHaveValue('100')
+  await page.locator('#next').click()
+  await expect(page.locator('#explode')).toHaveValue('0')
+  await (await reveal(page, 'ivory')).click()
+  await page.locator('#next').click()
+  await expect(page.locator('[data-category=pointer]')).toBeHidden()
+  await expect(page.locator('[data-category=register]')).toBeHidden()
+  await (await reveal(page, 'blued')).click()
+  await page.locator('#next').click()
+  await (await reveal(page, 'stepped')).click()
+  await (await reveal(page, 'tallFrame')).click()
+  await expect(page.locator('#size-options button:visible')).toHaveText(['27 × 36 mm', '29 × 38 mm'])
+  await page.locator('#next').click()
+  await (await reveal(page, 'croc')).click()
+  await page.locator('#next').click()
+  await page.reload()
+  await ready(page)
+  expect(await stored(page)).toMatchObject({
+    stage: 'complete',
+    caliber: 'classicForm',
+    size: 'tallFrame',
+    shape: 'linea',
+    bezel: 'stepped',
+    dial: 'ivory',
+    handMetal: 'blued',
+    hide: 'croc',
+  })
+  await edit(page, 'caliber')
+  await expect(form).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#fit-context')).toHaveText('CB–13 · 29 × 38 mm case')
+})
+
 test('moonphase ranges keep the finish, render at distinct sizes and restore the chosen case width', async ({
   page,
 }) => {
@@ -1271,7 +1725,7 @@ test('moonphase ranges keep the finish, render at distinct sizes and restore the
       return (row.findLastIndex(visible) - row.findIndex(visible)) / 4
     }, image.toString('base64'))
   }
-  await expect(movements).toHaveCount(8)
+  await expect(movements).toHaveCount(9)
   const classicMovement = await previewWidth()
   await page.locator('[data-key=lunar]').click()
   await page.locator('#next').click()
@@ -1480,6 +1934,7 @@ test('a small phone can fit a petite watch without hiding assembly or explosion 
   await page.locator('#next').click()
   for (const key of ['wrap', 'bangle', 'riviere', 'silk']) {
     await (await reveal(page, key)).click()
+    if (key === 'bangle') await expect(page.locator('[data-key=bangle]')).toHaveAccessibleName('Open cuff')
     expect(await stored(page)).toMatchObject({ band: key, caliber: 'petiteManual' })
   }
   await page.locator('#next').click()
@@ -1546,7 +2001,12 @@ test.describe('touch studio', () => {
     await expect(page.locator('body')).toHaveAttribute('data-stage', 'complete')
     await page.locator('#menu').tap()
     await expect(page.locator('#center')).toBeVisible()
-    await expect(page.locator('#sound')).toBeHidden()
+    const ticking = page.getByRole('switch', { name: 'Audio', exact: true })
+    await expect(ticking).toBeInViewport({ ratio: 1 })
+    await expect(ticking).not.toBeChecked()
+    await ticking.tap()
+    await expect(ticking).toBeChecked()
+    await expect(page.locator('#reset')).toBeInViewport({ ratio: 1 })
   })
   test('the slider and current choices fit at each step without a second toolbar', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1669,7 +2129,7 @@ test.describe('touch studio', () => {
     await page.locator('[data-fit=compact]').tap()
     expect((await indicator()).width).toBe(0)
     await page.locator('[data-fit=classic]').tap()
-    const last = page.locator('[data-key=chronograph]')
+    const last = page.locator('[data-key=classicForm]')
     await last.tap()
     await expect(last).toHaveAttribute('aria-pressed', 'true')
     await page.setViewportSize({ width: 667, height: 375 })
@@ -1892,7 +2352,9 @@ test('a new scrub interrupts closing, and repeated navigation never leaves a str
   await page.waitForTimeout(850)
   expect(await fractionChanged(page, baseline)).toBeLessThan(0.0001)
 })
-test('start over can be cancelled and leaves previous collection records alone', async ({ page }) => {
+test('one click on Start over resets the build and preserves lighting and collection records', async ({
+  page,
+}) => {
   await page.goto('/')
   await ready(page)
   await page.evaluate(() => {
@@ -1900,14 +2362,17 @@ test('start over can be cancelled and leaves previous collection records alone',
   })
   await page.locator('[data-key=calendar]').click()
   await background(page, 'linen')
-  await menu(page, 'reset')
-  await page.locator('#cancel').click()
-  await page.keyboard.press('Escape')
+  await page.locator('#next').click()
+  await page.locator('#explode').press('End')
+  await page.locator('#menu').click()
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await expect(page.locator('#settings')).toBeHidden()
+  await expect(page.locator('body')).toHaveAttribute('data-stage', 'caliber')
+  await expect(page.locator('#explode')).toHaveValue('0')
+  expect(await stored(page)).toEqual(original)
   await page.reload()
   await ready(page)
   await expect(page.locator('body')).toHaveAttribute('data-surface', 'linen')
-  expect(await stored(page)).toMatchObject({ caliber: 'calendar' })
-  await reset(page)
   expect(await stored(page)).toEqual(original)
   expect(await page.evaluate(() => localStorage.getItem('caliber.collection.v1'))).toBe(
     '["#watch=1&dial=nacre"]',
@@ -2084,36 +2549,86 @@ test('WebGL recovery restores a partly separated automatic and accepts new input
   await extension.dispose()
 })
 
-test('assembly sounds only play after opting in and can be silenced', async ({ page }) => {
-  await page.goto('/')
+test('the keeper casts a directional shadow across the leather in the buckle close-up', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#watch=1&stage=strap&strap=saddle&band=leather')
   await ready(page)
-  await page.evaluate(() => {
-    window.AudioContext = class extends AudioContext {
-      override createBufferSource() {
-        const node = super.createBufferSource()
-        const play = node.start.bind(node)
-        node.start = (...args) => {
-          if (node.buffer && node.buffer.duration > 0.01) performance.mark('fitting-click')
-          play(...args)
+  async function contrast() {
+    await page.locator('[data-category=buckle]').click()
+    await waitForRender(page)
+    const patch = await page.screenshot({ clip: { x: 304, y: 534, width: 64, height: 60 } })
+    return page.evaluate(async (png) => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + png
+      await image.decode()
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      if (!context) throw new Error('2D canvas unavailable')
+      context.drawImage(image, 0, 0)
+      const { data, width } = context.getImageData(0, 0, image.width, image.height)
+      function leather(offset: number) {
+        let red = 0
+        for (let x = 0; x < width; x++) {
+          const edge = Math.floor(0.192 * (x - width / 2))
+          for (let y = 0; y < 7; y++) red += data[4 * ((y + edge + offset) * width + x)] ?? 0
         }
-        return node
+        return red / (7 * width)
       }
+      return leather(40) - leather(8)
+    }, patch.toString('base64'))
+  }
+  expect(await contrast()).toBeGreaterThan(26)
+  await lightingAngle(page, 130)
+  expect(await contrast()).toBeLessThan(-18)
+})
+
+test('the smallest phone fits the matched buckle and all four hardware options', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&stage=strap&caliber=petiteManual&size=tiny&band=leather&hide=croc')
+  await ready(page)
+  await page.locator('[data-category=buckle]').click()
+  await expect(page.locator('#name')).toHaveText('Deployant')
+  const row = page.locator('#buckle-options')
+  await expect(row.locator('button')).toHaveCount(5)
+  expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await expect(row.locator('[data-key=deployant]')).toBeInViewport({ ratio: 1 })
+})
+
+test('buckle choices focus the hardware, persist and return to the same watch view', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 0, 12, 10, 8, 37))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#watch=1&stage=strap&strap=saddle&band=leather')
+  await ready(page)
+  const before = await frame(page)
+  const programs = await trackPrograms(page)
+  const tab = page.locator('[data-category=buckle]')
+  await tab.click()
+  const dress = await frame(page)
+  await expect(page.locator('#name')).toHaveText('Dress')
+  expect(await changedPixels(page, before, dress)).toBeGreaterThan(0.25)
+  let previous = dress
+  for (const option of ['heritage', 'sport', 'deployant', 'dress']) {
+    await (await reveal(page, option)).click()
+    const next = await frame(page)
+    expect(await changedPixels(page, previous, next), option).toBeGreaterThan(0.025)
+    expect(await stored(page)).toMatchObject({ buckle: option })
+    if (option === 'deployant') {
+      const canvas = page.locator('#watch')
+      await canvas.dispatchEvent('wheel', { deltaY: -12 })
+      const zoomChange = await fractionChanged(page, next)
+      expect(zoomChange).toBeGreaterThan(0.003)
+      expect(zoomChange).toBeLessThan(0.2)
     }
-  })
-  const count = () => page.evaluate(() => performance.getEntriesByName('fitting-click').length)
-  await page.locator('#next').click()
-  await expect(page.locator('#watch')).not.toHaveAttribute('data-installing')
-  expect(await count()).toBe(0)
-  await menu(page, 'sound')
-  await expect(page.locator('#sound')).toHaveAttribute('aria-checked', 'true')
-  await page.keyboard.press('Escape')
-  await page.locator('#next').click()
-  await expect(page.locator('#watch')).not.toHaveAttribute('data-installing')
-  expect(await count()).toBe(4)
-  await menu(page, 'sound')
-  await expect(page.locator('#sound')).toHaveAttribute('aria-checked', 'false')
-  await page.keyboard.press('Escape')
-  await (await reveal(page, 'baton')).click()
-  await expect(page.locator('#watch')).not.toHaveAttribute('data-refitting')
-  expect(await count()).toBe(4)
+    previous = next
+  }
+  expect(await changedPixels(page, dress, previous)).toBeLessThan(0.001)
+  expect(await programs.evaluate((count) => count.programs)).toBe(0)
+  await page.locator('[data-category=band]').click()
+  expect(await fractionChanged(page, before)).toBeLessThan(0.001)
+  await (await reveal(page, 'trio')).click()
+  await expect(tab).toBeHidden()
+  await (await reveal(page, 'reef')).click()
+  await tab.click()
+  await expect(page.locator('[data-key=dress]')).toHaveAttribute('aria-pressed', 'true')
 })

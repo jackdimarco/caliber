@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Group, Mesh, Vector3, Raycaster } from 'three'
+import { Box3, Group, Matrix4, Mesh, Vector3, Raycaster } from 'three'
 import { models } from '../scripts/catalog.ts'
-import { fixture } from '../scripts/fit.ts'
+import { fixture, gauge } from '../scripts/fit.ts'
 import { buildHash, fromHash } from '../src/collection.ts'
 import {
   choose,
@@ -35,6 +35,7 @@ import {
   lugSpan,
   frameWidth,
   sizeFits,
+  isForm,
   fitGroup,
   fits,
   widthRange,
@@ -54,8 +55,8 @@ const compact = models.filter((model) => dimensions(model).pitch < 1)
 void test('case ranges partition the available widths and match each movement profile', () => {
   const groups = Object.keys(fits) as Fit[]
   assert.deepEqual(
-    groups.map((fit) => widthRange(fits[fit].sizes)),
-    ['36–42 mm', '28–34 mm', '20–26 mm'],
+    groups.map((fit) => widthRange(dimensions(fits[fit].initial).sizes)),
+    ['36–42 mm', '28–34 mm', '24–26 mm'],
   )
   assert.deepEqual(groups.flatMap((fit) => [...fits[fit].sizes]).sort(), [...sizes].sort())
   for (const fit of groups) {
@@ -170,6 +171,32 @@ void test('trying a form movement preserves the previous case and an explicit ca
   assert.equal(design.bezel, 'pave')
 })
 
+void test('switching between form calibers keeps both widths and restores the prior round build', () => {
+  const design = { ...original }
+  choose(design, 'shape', 'pebble')
+  choose(design, 'size', 'compact')
+  choose(design, 'bezel', 'ceramic')
+  design.bezelMinute = 17
+  const before = { ...design }
+  const selection = movementSelection(design)
+  selection.pick('classicForm')
+  assert.equal(selection.preview('petite'), 'formManual')
+  assert.equal(design.shape, 'linea')
+  assert.equal(design.size, 'shortFrame')
+  assert.equal(design.bezel, 'satin')
+  choose(design, 'size', 'tallFrame')
+  selection.switchTo('petite')
+  choose(design, 'size', 'smallFrame')
+  selection.switchTo('classic')
+  assert.equal(design.caliber, 'classicForm')
+  assert.equal(design.size, 'tallFrame')
+  selection.switchTo('petite')
+  assert.equal(design.size, 'smallFrame')
+  selection.switchTo('classic')
+  selection.pick('manual')
+  assert.deepEqual(design, before)
+})
+
 void test('size selection preserves a compatible case and repairs stale sizes across movement changes', () => {
   const watch = { ...original, stage: 'complete' as const }
   const seen = new Set<string>()
@@ -178,11 +205,11 @@ void test('size selection preserves a compatible case and repairs stale sizes ac
       for (const b of models) {
         choose(watch, 'caliber', a)
         choose(watch, 'size', s)
-        choose(watch, 'shape', a === 'formManual' ? 'linea' : 'oval')
+        choose(watch, 'shape', isForm(a) ? 'linea' : 'oval')
         choose(watch, 'bezel', 'pave')
         choose(watch, 'caliber', b)
         assert.equal(watch.size, sizeFits(b, s) ? s : dimensions(b).initial)
-        assert.equal(watch.shape, b === 'formManual' ? 'linea' : a === 'formManual' ? 'gallery' : 'oval')
+        assert.equal(watch.shape, isForm(b) ? 'linea' : isForm(a) ? 'gallery' : 'oval')
         assert.equal(watch.bezel, 'pave')
         assert.deepEqual(restore(JSON.stringify(watch)), watch)
         assert.deepEqual(fromHash(buildHash(watch)), watch)
@@ -231,6 +258,37 @@ void test('physical case widths, strap seats and gemstone settings fit each comp
       }
 })
 
+void test('both rectangular cases clear the movement inside the band and caseback', () => {
+  const housing = new Group()
+  housing.name = 'case'
+  const shell = buildCase(housing, caseMaterials())
+  const identity = new Matrix4()
+  for (const model of models.filter(isForm)) {
+    const { depth, pitch, sizes } = dimensions(model)
+    const mount = new Group()
+    mount.rotation.y = Math.PI
+    mount.position.z = -backDepth * depth
+    const movement = fixture(model).pose()
+    mount.add(movement)
+    mount.updateMatrixWorld(true)
+    const internal = gauge(movement).records.filter(({ id }) => id !== 'stem' && id !== 'crown')
+    housing.scale.set(pitch, pitch, depth)
+    for (const size of sizes) {
+      shell.fit(false, 'linea', 'stepped', 'dome', size, model)
+      housing.updateMatrixWorld(true)
+      for (const part of gauge(housing).records) {
+        for (const item of internal) {
+          if (!part.bounds.intersectsBox(item.bounds)) continue
+          assert.ok(
+            !part.tree.intersectsGeometry(item.geometry, identity),
+            [model, size, part.id, item.id].join(' '),
+          )
+        }
+      }
+    }
+  }
+})
+
 void test('compact movements keep their hand heights, rear clearance and winding axis as the case grows', () => {
   const mat = caseMaterials()
   const mount = new Group(),
@@ -245,7 +303,7 @@ void test('compact movements keep their hand heights, rear clearance and winding
     const { depth, pitch, sizes } = dimensions(caliber)
     mount.position.z = -backDepth * depth
     housing.scale.set(pitch, pitch, depth)
-    const shape = caliber === 'formManual' ? 'linea' : 'round'
+    const shape = isForm(caliber) ? 'linea' : 'round'
     const automatic = winding(caliber) !== 'manual'
     const drive = driveState(winding(caliber), pitch)
     mechanism.arrange(caliber, 0)

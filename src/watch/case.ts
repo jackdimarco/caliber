@@ -250,7 +250,7 @@ export function crown(root: Group, mat: CaseMaterials) {
   }
   reeded(profiles.fineGrip, mat, 54, 0.16)
   reeded(profiles.deepGrip, mat, 24, 0.34)
-  profiles.deepGrip.scale.z = 1.13
+  profiles.deepGrip.scale.set(1.15, 1.15, 1.13)
   reeded(profiles.coinGrip, mat, 68, 0.097)
   profiles.coinGrip.scale.set(0.84, 0.84, 0.69)
   const stone = gemstone()
@@ -408,7 +408,7 @@ function satinBezel(parent: Group, mat: CaseMaterials, shape: Profile) {
   return edge
 }
 
-function galleryRim(side: readonly Contour[]) {
+function groovedEnds(side: readonly Contour[]) {
   const end: Contour[] = [
     [19.35, -0.149, 1],
     [19.36, 0.238, 1],
@@ -499,7 +499,9 @@ function frameRim(
     edge,
     shape === 'circle' ? 'round' : shape,
     mat.mirror,
-    shape === 'gallery' && !inlaid ? galleryRim(frame) : frame,
+    (shape === 'gallery' && !inlaid) || (shape === 'linea' && style === 'stepped')
+      ? groovedEnds(frame)
+      : frame,
     [
       brushed,
       mirror,
@@ -554,6 +556,7 @@ function crownGuards(root: Group, mat: CaseMaterials) {
   for (const sign of [-1, 1]) {
     const guard = group(root)
     guard.scale.y = sign
+    guard.position.y = sign * 0.33
     const top = polygon([
       [18.96, 3.162],
       [20.923, 3.162],
@@ -772,7 +775,7 @@ function caseback(parent: Group, mat: CaseMaterials) {
     const x = Math.cos(theta) * 16.25
     const y = Math.sin(theta) * 16.25
     bore(rim, [x, y], 0.744)
-    fastener(back, back, x, y, -0.18, 0.813, false, 0.58)
+    fastener(back, back, x, y, -0.18, 0.813, false, 0.44)
   }
   extrude(back, mat.brushed, rim, -0.15, 0.12, 0.026, 128)
   ring(back, mat.brushed, 17.08, 15.18, -0.6, 0.42, 0.024, 256)
@@ -838,6 +841,30 @@ function caseSizer(root: Group) {
   }
 }
 
+/** Lowers the underside of the case band and lugs, stretching only their upright walls. */
+function bandDepth() {
+  const saved = new WeakMap<BufferGeometry, { initial: Float32Array; depth: number }>()
+  return (body: Object3D, depth: number) => {
+    body.traverse((part) => {
+      if (!housingMesh(part)) return
+      const geo = part.geometry
+      const pos = geo.getAttribute('position')
+      let shape = saved.get(geo)
+      if (!shape) {
+        shape = { initial: Float32Array.from({ length: pos.count }, (_, i) => pos.getZ(i)), depth: 0 }
+        saved.set(geo, shape)
+      }
+      if (shape.depth === depth) return
+      shape.depth = depth
+      for (const [i, z] of shape.initial.entries())
+        pos.setZ(i, z - depth * MathUtils.clamp((-1.1 - z) / 1.2, 0, 1))
+      pos.needsUpdate = true
+      geo.computeBoundingSphere()
+      geo.computeBoundingBox()
+    })
+  }
+}
+
 export function buildCase(root: Group, mat: CaseMaterials) {
   const dark = new MeshBasicMaterial({ color: 0x171820 })
   function createProfile(shape: LugProfile) {
@@ -854,6 +881,7 @@ export function buildCase(root: Group, mat: CaseMaterials) {
   const microSkirt = lowerCase(root, mat, backDepth + 1.62)
   microSkirt.visible = false
   const sizeCase = caseSizer(root)
+  const deepen = bandDepth()
   const fieldCases = new Map<string, ReturnType<typeof softRound>>()
   let activeField: ReturnType<typeof softRound> | undefined
   const relief = group(root)
@@ -1163,6 +1191,8 @@ export function buildCase(root: Group, mat: CaseMaterials) {
       const width = frameWidth(caliber, size)
       const delta = (width - 39) / 2
       const span = endScale(caliber, size, shape)
+      // Thicker movements sit in a deeper band, so the back stands about as proud as on a hand-wound case.
+      const bandDrop = caliber === 'micro' ? 1.1 : automatic ? 1.6 : 0
       if (mounted) mounted.body.visible = false
       if (activeField) activeField.visible = false
       if (shape === 'pebble') {
@@ -1174,11 +1204,13 @@ export function buildCase(root: Group, mat: CaseMaterials) {
           root.add(activeField)
         }
         activeField.visible = true
+        deepen(activeField, bandDrop)
       } else {
         mounted = profiles.get(shape) ?? createProfile(shape)
         profiles.set(shape, mounted)
         mounted.resize(delta, span)
         mounted.body.visible = true
+        deepen(mounted.body, bandDrop)
       }
       relief.visible = shape === 'pelagic'
       valve.position.x = 19.24 + delta
@@ -1186,7 +1218,7 @@ export function buildCase(root: Group, mat: CaseMaterials) {
       const rimDelta = (width / scale - 39) / 2
       seat.scale.set(scale, scale, 1)
       crystal.scale.set(scale, scale, 1)
-      tone(insert, rimDelta, bezel)
+      tone(insert, rimDelta, bezel, caliber === 'world')
       const micro = caliber === 'micro'
       for (const { pusher, plunger } of pushers) {
         pusher.visible = caliber === 'chronograph'

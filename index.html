@@ -3,10 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#080807" />
+    <meta name="theme-color" content="#10100f" />
     <style>
       html {
-        background: #060606;
+        --graphite: #10100f;
+        --ivory: #f7f3e8;
+        background: var(--graphite);
       }
       body:not([data-loading]) > #loading {
         display: none;
@@ -14,11 +16,15 @@
       #loading {
         position: fixed;
         z-index: 5;
-        background: #060606;
-        color: #f5f3ef;
+        background: var(--graphite);
+        color: var(--ivory);
         inset: 0;
         display: grid;
         place-items: center;
+      }
+      #loading img {
+        width: 2.5rem;
+        height: 2.5rem;
       }
       @media (prefers-reduced-motion: no-preference) {
         #loading img {
@@ -26,7 +32,7 @@
         }
         @keyframes breathe {
           from {
-            opacity: 0.38;
+            opacity: 0.65;
           }
           to {
             opacity: 1;
@@ -49,8 +55,9 @@
       crossorigin
     />
     <link rel="stylesheet" href="/src/style.css" />
-    <link rel="icon" href="/mark.svg" />
-    <title>Build a watch · Caliber</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Caliber</title>
   </head>
   <body data-stage="caliber" data-loading>
     <div id="loading" role="status">
@@ -62,7 +69,9 @@
     </div>
     <div id="environment" aria-hidden="true"></div>
     <header inert>
-      <div class="brand"><img src="/mark.svg" alt="" width="28" height="28" />Caliber</div>
+      <div class="brand" role="img" aria-label="Caliber">
+        <svg aria-hidden="true"><path fill-rule="evenodd" /></svg>
+      </div>
       <button id="menu" popovertarget="settings" aria-label="Studio options" title="Studio options">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 12h.1M12 12h.1M20 12h.1" stroke-width="3" />
@@ -84,16 +93,15 @@
             Reset view
           </button>
         </div>
+        <button id="ticking" role="switch" aria-checked="false">
+          Audio
+          <span aria-hidden="true"></span>
+        </button>
         <div id="timer" hidden>
           <span>Chronograph</span><button id="start">Start</button
           ><button id="zero" aria-label="Reset chronograph">Reset</button>
         </div>
-        <button id="sound" role="switch" aria-checked="false" hidden>Assembly sounds</button>
         <button id="reset">Start over</button>
-        <div id="confirm" hidden>
-          <span>Replace this build?</span>
-          <button id="cancel">Cancel</button><button id="restart">Start over</button>
-        </div>
       </div>
     </header>
     <main inert>
@@ -129,9 +137,9 @@
         <div id="choices"></div>
         <nav aria-label="Assembly">
           <button id="back">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>Back
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg><span></span>
           </button>
-          <div id="progress"></div>
+          <div id="progress" role="progressbar" aria-label="Assembly progress" aria-valuemin="1"></div>
           <button id="next">
             <span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
           </button>

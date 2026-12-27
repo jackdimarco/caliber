@@ -1,4 +1,4 @@
-import { architecture, dimensions } from '../sizing.ts'
+import { architecture, dimensions, isForm } from '../sizing.ts'
 import { component, identify } from './component.ts'
 import { MathUtils, Texture, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape } from 'three'
 import type { Group } from 'three'
@@ -558,13 +558,14 @@ function lowerShock(layers: Layers) {
   }
 }
 const locatingRadius = 16.105
-function longPlate() {
+function longPlate(model: Design['caliber']) {
   const edge = new Shape()
-  const { length, pitch } = dimensions('formManual')
+  const { length, pitch } = dimensions(model)
+  const power = model === 'classicForm' ? 5.8 : 9
   const end = length / (2 * pitch) - 0.022
   for (let i = 0; i < 192; i++) {
     const a = (i * tau) / 192
-    const r = (Math.abs(Math.cos(a) / 16.8) ** 9 + Math.abs(Math.sin(a) / end) ** 9) ** (-1 / 9)
+    const r = (Math.abs(Math.cos(a) / 16.8) ** power + Math.abs(Math.sin(a) / end) ** power) ** (-1 / power)
     const x = r * Math.cos(a),
       y = r * Math.sin(a)
     if (i) edge.lineTo(x, y)
@@ -670,7 +671,7 @@ function mainplate(layers: Layers) {
   for (const side of [-1, 1]) bore(aligned, [0, side * locatingRadius], 0.164)
   const round = extrude(root, finish, plate, -plateDepth + 0.05, 0.238, 0.022, 100)
   let small: Mesh | undefined
-  let rectangular: Mesh | undefined
+  const rectangles = new Map<Design['caliber'], Mesh>()
   const dowels = [-1, 1].map((sign) =>
     identify(
       disk(layers.plate, polished, 0.143, -plateDepth - 0.724, 0.912, 0.018, 32),
@@ -682,15 +683,15 @@ function mainplate(layers: Layers) {
   ring(root, polished, 16.828, 16.49, -plateDepth + 0.02, 0.342, 0.061, 192)
   return (kind: Design['caliber']) => {
     const compact = dimensions(kind).pitch < 1
-    const long = kind === 'formManual'
-    if (long && !rectangular) {
-      const rectangle = longPlate()
+    const long = isForm(kind)
+    if (long && !rectangles.has(kind)) {
+      const rectangle = longPlate(kind)
       rectangle.holes.push(...aligned.holes)
-      rectangular = extrude(root, finish, rectangle, -plateDepth + 0.05, 0.238, 0.022, 48)
+      rectangles.set(kind, extrude(root, finish, rectangle, -plateDepth + 0.05, 0.238, 0.022, 48))
     }
     if (compact && !long && !small)
       small = extrude(root, finish, aligned, -plateDepth + 0.05, 0.238, 0.022, 100)
-    if (rectangular) rectangular.visible = long
+    for (const [model, mesh] of rectangles) mesh.visible = model === kind
     if (small) small.visible = compact && !long
     round.visible = !compact && !long
     braces(long)

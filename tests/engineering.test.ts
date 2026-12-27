@@ -30,6 +30,7 @@ const specification: Record<Caliber, [number, number]> = {
   compactMoon: [261, 410],
   petiteManual: [169, 250],
   formManual: [175, 260],
+  classicForm: [175, 260],
   petiteAuto: [252, 400],
   petiteDate: [259, 408],
   petiteMoon: [261, 410],

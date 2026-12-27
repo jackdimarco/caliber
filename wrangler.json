@@ -1,0 +1,17 @@
+{
+  "name": "caliberbench",
+  "compatibility_date": "2026-12-27",
+  "assets": {
+    "directory": "./dist"
+  },
+  "routes": [
+    {
+      "pattern": "caliberbench.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.caliberbench.com",
+      "custom_domain": true
+    }
+  ]
+}

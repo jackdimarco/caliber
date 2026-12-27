@@ -5,7 +5,7 @@
 
 A 3D mechanical watch builder with 19 working movements and an exploded view.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/jackdimarco/caliber/verify.yml?branch=main&label=CI)](https://github.com/jackdimarco/caliber/actions/workflows/verify.yml) ![Three.js](https://img.shields.io/badge/Three.js-WebGL2-000000?logo=threedotjs&logoColor=white) ![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+[![Verify](https://github.com/jackdimarco/caliber/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/jackdimarco/caliber/actions/workflows/verify.yml) ![Three.js](https://img.shields.io/badge/Three.js-WebGL2-000000?logo=threedotjs&logoColor=white) ![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
 
 <img src="docs/studio.gif" alt="Caliber assembling and exploding a mechanical watch" width="800" />
 

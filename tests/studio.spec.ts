@@ -307,6 +307,65 @@ test('switching off while ticks load prevents late playback', async ({ page }) =
   await expect.poll(() => sound.evaluate((probe) => probe.audible())).toBe(true)
 })
 
+test('mobile audio unlocks a suspended context, uses playback session and recovers after interruption', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await ready(page)
+  const probe = await page.evaluateHandle(() => {
+    const session = { type: 'auto' }
+    Object.defineProperty(navigator, 'audioSession', { configurable: true, value: session })
+    let resumed = 0
+    let fakeState: string | undefined = 'suspended'
+    const Base = window.AudioContext
+    let meter: AnalyserNode | undefined
+    window.AudioContext = class extends Base {
+      override get state() {
+        return (fakeState ?? super.state) as AudioContextState
+      }
+      override createGain() {
+        const gain = super.createGain()
+        meter = this.createAnalyser()
+        meter.fftSize = 16384
+        gain.connect(meter)
+        return gain
+      }
+      override resume() {
+        resumed++
+        fakeState = undefined
+        return super.resume()
+      }
+    }
+    return {
+      sessionType: () => session.type,
+      resumed: () => resumed,
+      interrupt() {
+        fakeState = 'interrupted'
+      },
+      audible() {
+        if (!meter || meter.context.state !== 'running') return false
+        const signal = new Float32Array(meter.fftSize)
+        meter.getFloatTimeDomainData(signal)
+        return signal.some((sample) => Math.abs(sample) > 0.01)
+      },
+    }
+  })
+  await page.locator('#menu').click()
+  const toggle = page.getByRole('switch', { name: 'Audio', exact: true })
+  await toggle.click()
+  expect(await probe.evaluate((p) => p.sessionType())).toBe('playback')
+  expect(await probe.evaluate((p) => p.resumed())).toBeGreaterThanOrEqual(1)
+  await expect.poll(() => probe.evaluate((p) => p.audible())).toBe(true)
+  const beforeInterrupt = await probe.evaluate((p) => p.resumed())
+  await probe.evaluate((p) => {
+    p.interrupt()
+    window.dispatchEvent(new Event('touchend'))
+  })
+  expect(await probe.evaluate((p) => p.resumed())).toBeGreaterThan(beforeInterrupt)
+  await toggle.click()
+  expect(await probe.evaluate((p) => p.sessionType())).toBe('auto')
+})
+
 test('desktop controls stay compact as the watch viewport grows', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/#watch=1&stage=strap&band=leather&bezel=ceramic&crown=cabochon')

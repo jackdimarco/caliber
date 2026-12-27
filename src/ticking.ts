@@ -5,6 +5,22 @@ const preference = 'caliber.ticking.v1'
 const contacts = 8
 const lockOffset = 0.02
 
+type AudioSessionNavigator = Navigator & { audioSession?: { type: string } }
+
+function setAudioSession(type: 'playback' | 'auto') {
+  const session = (navigator as AudioSessionNavigator).audioSession
+  if (!session) return
+  try {
+    session.type = type
+  } catch {
+    return
+  }
+}
+
+function resumeContext(audio: AudioContext) {
+  void audio.resume().catch(() => undefined)
+}
+
 async function loadTicks(context: AudioContext) {
   const response = await fetch(recording)
   if (!response.ok) throw new Error('Watch recording unavailable')
@@ -53,6 +69,7 @@ export function watchTicking(button: HTMLElement) {
       void context?.close()
       context = gain = undefined
       outputLatency = 0
+      setAudioSession('auto')
     }
     try {
       localStorage.setItem(preference, enabled ? 'on' : 'off')
@@ -63,8 +80,9 @@ export function watchTicking(button: HTMLElement) {
 
   function activate() {
     if (!enabled || button.hidden) return
+    setAudioSession('playback')
     if (context) {
-      if (active && context.state === 'suspended') void context.resume()
+      if (active && context.state !== 'running') resumeContext(context)
       return
     }
     try {
@@ -72,7 +90,15 @@ export function watchTicking(button: HTMLElement) {
       context = audio
       gain = audio.createGain()
       gain.connect(audio.destination)
-      if (!active) void audio.suspend()
+      if (active) {
+        const unlock = audio.createBufferSource()
+        unlock.buffer = audio.createBuffer(1, 1, audio.sampleRate)
+        unlock.connect(audio.destination)
+        unlock.start(0)
+        resumeContext(audio)
+      } else {
+        void audio.suspend().catch(() => undefined)
+      }
       if (!loop)
         void loadTicks(audio).then(
           (buffer) => {
@@ -91,6 +117,8 @@ export function watchTicking(button: HTMLElement) {
     toggle(!enabled)
   }
   window.addEventListener('pointerup', activate)
+  window.addEventListener('touchend', activate)
+  window.addEventListener('click', activate)
   window.addEventListener('keydown', activate)
   return {
     pause() {
@@ -104,7 +132,7 @@ export function watchTicking(button: HTMLElement) {
     update(local: number, zoom: number, facing: number) {
       if (!active) {
         active = true
-        if (context) void context.resume()
+        if (context) resumeContext(context)
       }
       if (!context || !gain || !loop || context.state !== 'running') return
       const now = context.currentTime

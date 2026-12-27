@@ -97,7 +97,9 @@ export function watchTicking(button: HTMLElement) {
       if (!active) return
       active = false
       stop()
-      void context?.suspend()
+      void context?.suspend().catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+      })
     },
     update(local: number, zoom: number, facing: number) {
       if (!active) {

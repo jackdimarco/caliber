@@ -4,6 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#10100f" />
+    <link rel="canonical" href="https://caliberbench.com/" />
+    <meta
+      name="description"
+      content="Build a mechanical watch in 3D. Choose a movement, fit the dial, hands, case and strap, then take the watch apart in an interactive exploded view."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Caliber" />
+    <meta
+      property="og:description"
+      content="Build a mechanical watch in 3D. Choose a movement, fit the dial, hands, case and strap, then take the watch apart in an interactive exploded view."
+    />
+    <meta property="og:url" content="https://caliberbench.com/" />
+    <meta property="og:image" content="https://caliberbench.com/og-icon.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="Caliber logo" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Caliber" />
+    <meta
+      name="twitter:description"
+      content="Build a mechanical watch in 3D. Choose a movement, fit the dial, hands, case and strap, then take the watch apart in an interactive exploded view."
+    />
+    <meta name="twitter:image" content="https://caliberbench.com/og-icon.png" />
+    <meta name="twitter:image:alt" content="Caliber logo" />
     <style>
       html {
         --graphite: #10100f;
@@ -61,9 +85,10 @@
   </head>
   <body data-stage="caliber" data-loading>
     <div id="loading" role="status">
-      <img src="/mark.svg" alt="Loading Caliber" width="40" height="40" />
+      <img src="/mark.svg" alt="Loading Caliber" hidden width="40" height="40" />
+      <noscript><p>Enable JavaScript to build a watch in Caliber.</p></noscript>
       <div id="error" role="alert" hidden>
-        <p>The watch needs WebGL 2. Check that hardware acceleration is enabled.</p>
+        <p></p>
         <button id="retry">Reload studio</button>
       </div>
     </div>
@@ -110,8 +135,9 @@
           id="watch"
           aria-busy="true"
           tabindex="0"
-          aria-label="3D model. Drag or use arrow keys to rotate. Alt-drag sideways, twist two fingers or use the bracket keys to adjust the diagonal. Scroll or pinch to zoom. Double tap to inspect. Drag the crown up or press W to wind."
+          aria-label="3D model. Drag or use arrow keys to rotate. Alt-drag sideways, twist two fingers or use the bracket keys to adjust the diagonal. Scroll, pinch or use the plus and minus keys to zoom. Double tap to inspect. Drag the crown up or press W to wind."
         ></canvas>
+        <span id="gesture" aria-hidden="true" hidden>Drag to rotate <span>·</span> Slide to explode</span>
         <label class="explode" title="Slide to separate the parts">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 11 10-5 10 5-10 5Z M2 14l10 5 10-5" /></svg>
           <input id="explode" type="range" min="0" max="100" value="0" aria-label="Exploded view" />
@@ -119,12 +145,34 @@
             <path d="m2 6 10-5 10 5-10 5Z M2 12l10 5 10-5 M2 18l10 5 10-5" />
           </svg>
         </label>
+        <div id="show-controls" role="group" aria-label="Showcase controls" hidden>
+          <button id="rotation" aria-label="Pause rotation" title="Pause rotation">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14m8-14v14" stroke-width="2.5" />
+              <path d="M6.5 4.5 19 12 6.5 19.5Z" />
+            </svg>
+          </button>
+          <button id="shutter" aria-label="Save photo" title="Save photo (PNG)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </button>
+          <button id="leave-showcase" aria-label="Exit showcase" title="Exit showcase (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 5.5 13 13m0-13-13 13" /></svg>
+          </button>
+          <span id="photo-status" role="status"></span>
+        </div>
       </section>
       <section id="designer" aria-label="Customize">
         <div class="title">
           <button id="stage" popovertarget="steps">
             <span>Movement</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <button id="showcase">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5 19 12 6.5 19.5Z" /></svg>
+            Showcase
           </button>
           <div class="selection" aria-live="polite" aria-atomic="true">
             <h1 id="name"></h1>
@@ -146,6 +194,33 @@
         </nav>
       </section>
     </main>
+    <script>
+      {
+        const mark = document.querySelector('#loading img')
+        const error = document.querySelector('#error')
+        mark.hidden = false
+        document.querySelector('#retry').onclick = () => location.reload()
+        window.addEventListener(
+          'error',
+          (event) => {
+            if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return
+            mark.hidden = true
+            error.querySelector('p').textContent =
+              'The studio couldn’t download. Check your connection and try again.'
+            document.querySelector('#watch').setAttribute('aria-busy', 'false')
+            error.hidden = false
+          },
+          true,
+        )
+        setTimeout(() => {
+          if (performance.getEntriesByName('watch-ready').length || !error.hidden) return
+          mark.hidden = true
+          error.querySelector('p').textContent =
+            'The studio is taking longer than usual. You can wait or reload.'
+          error.hidden = false
+        }, 15000)
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

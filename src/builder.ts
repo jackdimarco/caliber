@@ -135,19 +135,19 @@ const kinds: Record<Part, string> = {
 }
 
 function persist(design: Build) {
+  const linked = fromHash(location.hash)
+  let saved: boolean
   try {
-    const saved = localStorage.getItem(storageKey) ?? localStorage.getItem(legacyKey)
-    // A linked watch stays in its link while the browser holds another build.
-    if (saved !== null && fromHash(location.hash)) {
-      history.replaceState(null, '', buildHash(design))
-      return
-    }
+    saved = !linked || (localStorage.getItem(storageKey) ?? localStorage.getItem(legacyKey)) === null
+    if (saved) localStorage.setItem(storageKey, JSON.stringify(design))
   } catch {
-    return
+    saved = false
   }
-  if (location.hash.startsWith('#watch=')) history.replaceState(null, '', location.pathname + location.search)
+  if (saved && !linked && !location.hash.startsWith('#watch=')) return
+  const hash = saved ? '' : buildHash(design)
+  if (hash === location.hash) return
   try {
-    localStorage.setItem(storageKey, JSON.stringify(design))
+    history.replaceState(null, '', location.pathname + location.search + hash)
   } catch {
     return
   }
@@ -231,7 +231,8 @@ export function builder(
     if (!menu.matches(':popover-open')) return
     const box = stageButton.getBoundingClientRect()
     const above = box.top > menu.offsetHeight + 12
-    menu.style.left = String(Math.max(10, Math.min(box.left, innerWidth - menu.offsetWidth - 10))) + 'px'
+    const left = active === 'complete' ? (innerWidth - menu.offsetWidth) / 2 : box.left
+    menu.style.left = String(Math.max(10, Math.min(left, innerWidth - menu.offsetWidth - 10))) + 'px'
     menu.style.top =
       String(
         Math.max(
@@ -318,6 +319,27 @@ export function builder(
   function caseDimensions(size = design.size) {
     return caseLabel(design.caliber, size, extension(design.shape), outline(design.shape) !== 'circle')
   }
+  function installed(step: Step) {
+    switch (step) {
+      case 'caliber':
+        return reference[design.caliber] + ' · ' + options.caliber[design.caliber]
+      case 'dial':
+        return options.dial[design.dial]
+      case 'hands': {
+        const hour = options.hands[design.hands]
+        const minute = options.hands[minuteShape(design)]
+        return hour === minute ? hour : hour + ' / ' + minute
+      }
+      case 'metal':
+        return options.shape[design.shape] + ' · ' + caseDimensions()
+      case 'strap':
+        return isBracelet(design.band)
+          ? options.band[design.band]
+          : options.strap[design.strap] +
+              ' · ' +
+              (design.band === 'leather' ? options.hide[design.hide] : options.band[design.band])
+    }
+  }
   function showNavigation() {
     if (active === 'complete') return
     const index = steps.indexOf(active)
@@ -384,6 +406,9 @@ export function builder(
       closing = requestAnimationFrame(seat)
       return
     }
+    const moveFocus =
+      (step === 'complete' && document.activeElement === next) ||
+      (step === 'caliber' && document.activeElement === back)
     const finish = step === 'complete' && design.stage !== 'complete'
     active = step
     partInView = step === 'complete' ? undefined : groups[step][0]
@@ -392,6 +417,7 @@ export function builder(
       persist(design)
     }
     render('stage')
+    if (moveFocus) stageButton.focus({ preventScroll: true })
     if (finish) watch.reveal()
 
     if (window.scrollY > 0) window.scrollTo(0, 0)
@@ -559,17 +585,19 @@ export function builder(
   }
   for (const step of steps) {
     const tab = document.createElement('button')
-    tab.textContent = titles[step]
-    tab.setAttribute('aria-label', titles[step])
+    const detail = document.createElement('small')
+    tab.append(titles[step], detail)
     tab.onclick = () => {
       select(step)
     }
-    el('#steps').append(tab)
+    menu.append(tab)
     tab.dataset.step = step
     const dot = document.createElement('i')
     progress.append(dot)
     refresh.push(() => {
       tab.disabled = !reachable(design.stage, step)
+      detail.hidden = active !== 'complete'
+      if (!detail.hidden) detail.textContent = installed(step)
       if (active === step) tab.setAttribute('aria-current', 'step')
       else tab.removeAttribute('aria-current')
       dot.classList.toggle('current', active === step)

@@ -59,6 +59,31 @@ export function lighting({ surface, angle }: Lighting) {
     y: 0.5 - 0.42 * Math.sin(radians + 2.27),
   }
 }
+function backdrop(view: Lighting) {
+  const { x, y, glow, center, edge } = lighting(view)
+  return [
+    { x, y, radius: 0.55, from: glow, to: glow.slice(0, 7) + '00' },
+    { x: 0.5, y: 0.46, radius: 0.68, from: center, to: edge },
+  ]
+}
+
+export function paintBackdrop(ctx: CanvasRenderingContext2D, view: Lighting) {
+  ctx.save()
+  ctx.scale(ctx.canvas.width, ctx.canvas.height)
+  for (const { x, y, radius, from, to } of backdrop(view).reverse()) {
+    const color = ctx.createRadialGradient(x, y, 0, x, y, radius)
+    color.addColorStop(0, from)
+    color.addColorStop(1, to)
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  ctx.restore()
+}
+
+function percent(value: number) {
+  return String(value * 100) + '%'
+}
+
 export function studioLighting(
   container: HTMLElement,
   controls: HTMLElement,
@@ -91,10 +116,12 @@ export function studioLighting(
     for (const button of buttons)
       button.setAttribute('aria-pressed', String(button.dataset.lighting === view.surface))
     document.body.dataset.surface = view.surface
-    const { x, y, glow, center, edge } = lighting(view)
-    const origin = `${String(x * 100)}% ${String(y * 100)}%`
-    container.style.background = `radial-gradient(55% 55% at ${origin}, ${glow}, transparent),
-      radial-gradient(68% 68% at 50% 46%, ${center}, ${edge})`
+    container.style.background = backdrop(view)
+      .map(
+        ({ x, y, radius, from, to }) =>
+          `radial-gradient(${percent(radius)} ${percent(radius)} at ${percent(x)} ${percent(y)}, ${from}, ${to})`,
+      )
+      .join(', ')
     update(view)
   }
   apply()

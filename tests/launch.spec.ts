@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('the published page offers a compact Caliber preview without JavaScript', async ({ browser }) => {
+test('the published page offers a large Caliber preview without JavaScript', async ({ browser }) => {
   const page = await browser.newPage({ javaScriptEnabled: false })
   try {
     await page.goto('/')
@@ -10,13 +10,18 @@ test('the published page offers a compact Caliber preview without JavaScript', a
     const url = 'https://caliberbench.com/'
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', url)
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', url)
-    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary')
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
     for (const selector of ['property="og:image"', 'name="twitter:image"'])
-      await expect(page.locator('meta[' + selector + ']')).toHaveAttribute('content', url + 'og-icon.png')
-    const image = await page.request.get('/og-icon.png')
+      await expect(page.locator('meta[' + selector + ']')).toHaveAttribute('content', url + 'og-card.png')
+    await expect(page.locator('meta[property="og:image:type"]')).toHaveAttribute('content', 'image/png')
+    const image = await page.request.get('/og-card.png')
     expect(image.headers()['content-type']).toContain('image/png')
     const bytes = await image.body()
-    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([512, 512])
+    const width = bytes.readUInt32BE(16)
+    const height = bytes.readUInt32BE(20)
+    expect([width, height]).toEqual([1280, 640])
+    await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute('content', String(width))
+    await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute('content', String(height))
     const notices = await (await page.request.get('/licenses.txt')).text()
     for (const notice of [
       'Jack DiMarco',

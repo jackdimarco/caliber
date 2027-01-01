@@ -7,11 +7,7 @@
   "previews": {},
   "routes": [
     {
-      "pattern": "caliberbench.com",
-      "custom_domain": true
-    },
-    {
-      "pattern": "www.caliberbench.com",
+      "pattern": "caliber.jdimarco.com",
       "custom_domain": true
     }
   ]

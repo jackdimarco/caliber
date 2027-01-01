@@ -7,7 +7,7 @@ test('the published page offers a large Caliber preview without JavaScript', asy
     await expect(page.locator('noscript p')).toBeVisible()
     await expect(page.locator('noscript p')).toContainText('Enable JavaScript')
     await expect(page.locator('#loading img')).toBeHidden()
-    const url = 'https://caliberbench.com/'
+    const url = 'https://caliber.jdimarco.com/'
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', url)
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', url)
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image')
